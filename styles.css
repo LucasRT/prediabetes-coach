@@ -94,3 +94,28 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .wk-bar.over { background: var(--over); }
 .wk-line { position: absolute; left: 0; right: 0; border-top: 1.5px dashed var(--muted); opacity: 0.6; }
 .toast { width: min(92%, 380px); justify-content: space-between; }
+.meter.done .bar i { background: var(--accent); }
+.meter.done .meter-top span:last-child { color: var(--accent); font-weight: 600; }
+.strip { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.strip button { border: 1px solid var(--line); background: var(--card); border-radius: 12px; padding: 8px 0; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.strip button span { font-size: 11px; color: var(--muted); }
+.strip button b { font-size: 12px; }
+.strip button.today { border-color: var(--accent); }
+.strip button.done { background: var(--accent-soft); color: var(--accent); }
+.strip button.sel { background: var(--ink); color: #fff; border-color: var(--ink); }
+.strip button.sel span { color: #ccc; }
+.exlist { display: flex; flex-direction: column; }
+.ex { border-bottom: 1px solid var(--line); }
+.ex summary { list-style: none; display: flex; justify-content: space-between; padding: 12px 0; font-size: 15px; font-weight: 500; cursor: pointer; }
+.ex summary::-webkit-details-marker { display: none; }
+.ex summary b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.ex p { font-size: 14px !important; margin: 0 0 8px !important; }
+.ex a { display: inline-block; font-size: 14px; margin-bottom: 12px; }
+.btn.done { background: var(--accent-soft); border-color: transparent; color: var(--accent); }
+.habit { display: flex; align-items: center; gap: 12px; padding: 6px 0; }
+.habit-info { flex: 1; border: none; background: none; text-align: left; padding: 0; display: flex; flex-direction: column; }
+.habit-info span { font-size: 15px; font-weight: 500; }
+.habit-info small { font-size: 12px; color: var(--muted); }
+.count { width: 44px; height: 44px; border-radius: 22px; border: 1.5px solid var(--accent); background: var(--card); color: var(--accent); font-size: 22px; font-weight: 600; }
+.count.on { background: var(--accent); color: #fff; }
+.count:disabled { opacity: 0.4; }

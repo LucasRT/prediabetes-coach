@@ -9,7 +9,7 @@ const DAY = 86400000;
 const WARN_AT = 0.8;
 
 /* ---------- state ---------- */
-function fresh() { return { version: 1, created: Date.now(), acceptedNotice: false, sex: null, food: [], workouts: [], habits: [] }; }
+function fresh() { return { version: 1, created: Date.now(), acceptedNotice: false, sex: null, planStart: null, food: [], workouts: [], habits: [] }; }
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE_KEY));
@@ -130,12 +130,94 @@ function showWhy(k) {
   sheet(`<h2>${esc(L.label)}</h2><p>${esc(L.why(S.sex))}</p>${sourceLinks(L.sources)}<button class="btn primary" data-act="close">Done</button>`);
 }
 
+
+/* ---------- workouts and habits ---------- */
+const ui = { day: null };
+function planWeek() {
+  if (!S.planStart) return 1;
+  return Math.floor((startOfDay(Date.now()) - S.planStart) / (7 * DAY)) + 1;
+}
+const phaseOf = (w) => PHASES.find((p) => w >= p.from && w <= p.to) || PHASES[PHASES.length - 1];
+const weekStart = () => { const d0 = startOfDay(Date.now()); return d0 - new Date(d0).getDay() * DAY; };
+const sessionOn = (dayStart) => SESSIONS[WEEK[new Date(dayStart).getDay()]];
+const sessionKeyOn = (dayStart) => WEEK[new Date(dayStart).getDay()];
+const isDone = (dayStart) => S.workouts.some((w) => w.d === dayStart);
+const habitCount = (h, dayStart) => S.habits.filter((x) => x.h === h && x.t >= dayStart && x.t < dayStart + DAY).length;
+function weekMinutes() {
+  const ws = weekStart();
+  let m = 0;
+  for (const w of S.workouts) if (w.d >= ws) m += (SESSIONS[w.s] || {}).cardio || 0;
+  for (const x of S.habits) if (x.t >= ws && x.h === 'mealwalk') m += 10;
+  return m;
+}
+function minutesMeter() {
+  const m = weekMinutes(), pct = Math.min(100, (m / WEEKLY_MINUTES) * 100);
+  return `<button class="meter ${m >= WEEKLY_MINUTES ? 'done' : ''}" data-act="why-minutes">
+    <div class="meter-top"><span>Activity this week</span><span>${m} of ${WEEKLY_MINUTES} min</span></div>
+    <div class="bar"><i style="width:${pct}%"></i></div></button>`;
+}
+function setsReps(ex, ph) {
+  if (ex.timed) return `${ph.sets} sets`;
+  return `${ph.sets} × ${ph.reps}`;
+}
+function sessionCard(dayStart) {
+  const key = sessionKeyOn(dayStart), ses = SESSIONS[key], ph = phaseOf(planWeek());
+  const d0 = startOfDay(Date.now());
+  const isToday = dayStart === d0, done = isDone(dayStart);
+  const dayName = isToday ? 'Today' : new Date(dayStart).toLocaleDateString([], { weekday: 'long' });
+  let body = '';
+  if (ses.type === 'strength') {
+    body = `<p class="small">Warm up 5 minutes on a bike or treadmill. Rest 60–90 seconds between sets.</p><div class="exlist">` +
+      ses.exercises.map((k) => {
+        const ex = EXERCISES[k];
+        return `<details class="ex"><summary><span>${esc(ex.name)}</span><b>${esc(setsReps(ex, ph))}</b></summary>
+          <p>${esc(ex.how)}</p>${ex.url ? `<a href="${esc(ex.url)}" target="_blank" rel="noopener">See a demo (American Council on Exercise)</a>` : ''}</details>`;
+      }).join('') + `</div><p class="small">Finish with ${ses.cardio} minutes of moderate cardio. Tap an exercise for how to do it.</p>`;
+  } else {
+    body = `<p>${esc(ses.how)}</p>`;
+  }
+  const canMark = ses.type !== 'rest' && dayStart <= d0;
+  const btn = !canMark ? '' : done
+    ? `<button class="btn done" data-act="undone" data-d="${dayStart}">Done ✓ · tap to undo</button>`
+    : `<button class="btn primary" data-act="done" data-d="${dayStart}">Mark ${isToday ? "today's" : 'this'} workout done</button>`;
+  return `<div class="card"><span class="pill">${esc(dayName)}</span><h2>${esc(ses.title)}</h2>${body}${btn}</div>`;
+}
+function weekStrip(sel) {
+  const ws = weekStart(), d0 = startOfDay(Date.now());
+  const short = { A: 'A', B: 'B', C: 'C', cardio: 'Cardio', long: 'Long', rest: 'Rest' };
+  let out = '<div class="strip">';
+  for (let i = 0; i < 7; i++) {
+    const d = ws + i * DAY, key = sessionKeyOn(d);
+    const cls = [d === sel ? 'sel' : '', d === d0 ? 'today' : '', isDone(d) ? 'done' : ''].filter(Boolean).join(' ');
+    out += `<button class="${cls}" data-act="pickday" data-d="${d}"><span>${new Date(d).toLocaleDateString([], { weekday: 'narrow' })}</span><b>${isDone(d) ? '✓' : short[key]}</b></button>`;
+  }
+  return out + '</div>';
+}
+function habitsCard() {
+  const d0 = startOfDay(Date.now());
+  return `<div class="card"><h2>Daily habits</h2>${HABITS.map((h) => {
+    const n = habitCount(h.id, d0);
+    return `<div class="habit"><button class="habit-info" data-act="why-habit" data-h="${h.id}"><span>${esc(h.label)}</span><small>${n} today · why?</small></button>
+      <button class="count ${n ? 'on' : ''}" data-act="habit" data-h="${h.id}" aria-label="Add one: ${esc(h.label)}" ${n >= h.max ? 'disabled' : ''}>+</button></div>`;
+  }).join('')}</div>`;
+}
+function workoutsView() {
+  if (!S.planStart) { S.planStart = startOfDay(Date.now()); save(); }
+  const w = planWeek(), ph = phaseOf(w), d0 = startOfDay(Date.now());
+  const sel = ui.day && ui.day >= weekStart() ? ui.day : d0;
+  return header('Workouts') +
+    `<div class="card"><span class="pill">Week ${w} · ${esc(ph.name)}</span><p>${esc(ph.effort)}</p>${minutesMeter()}</div>` +
+    weekStrip(sel) + sessionCard(sel) +
+    `<div class="card"><h2>About this plan</h2><p>Three full-body strength days that never fall back to back, cardio on the days between, and never more than two days in a row off. That adds up to the 150 minutes a week the American Diabetes Association recommends, plus the 2 to 3 strength sessions both it and the American College of Sports Medicine advise. Weights start light and build over the first 5 weeks.</p>
+      <p>New to the gym, or have joint, heart or other health issues? Check with your doctor first, and ask a trainer to check your form.</p>
+      ${sourceLinks(['adaTargets', 'acsm', 'acsmSummary', 'pag'])}</div>`;
+}
+
 /* ---------- screens ---------- */
 function header(title) {
   return `<div class="top"><div><div class="date">${esc(todayLabel())}</div><h1>${esc(title)}</h1></div>
     <button class="icon-btn" data-act="settings" aria-label="Settings">${GEAR}</button></div>`;
 }
-const soon = (title, text, step) => `<div class="card"><span class="pill">Coming in step ${step}</span><h2>${esc(title)}</h2><p>${esc(text)}</p></div>`;
 
 function foodLog() {
   const d0 = startOfDay(Date.now());
@@ -159,14 +241,14 @@ const VIEWS = {
   today: () => header('Today') +
     `<div class="card"><h2>Food limits today</h2>${meters(totalsFor(startOfDay(Date.now())))}
       <button class="btn" data-go="food">Log food</button></div>` +
-    soon("Today's workout", 'Your session from a ready-made weekly gym plan, plus habits like a short walk after meals.', 3),
+    sessionCard(startOfDay(Date.now())) + habitsCard(),
   food: () => header('Food') + meters(totalsFor(startOfDay(Date.now()))) +
     `<p class="small">Tap a bar to see where each limit comes from. Amounts are typical; check labels for your exact product.</p>` +
     `<div class="section-title">Today</div>${foodLog()}` + foodPicker() + weekChart(),
-  workouts: () => header('Workouts') +
-    soon('Your weekly gym plan', 'About 150 minutes of moderate cardio and 2 to 3 strength days a week, with instructions and gradual progression.', 3),
+  workouts: workoutsView,
   learn: () => header('Learn') +
-    soon('Reading list', 'Short, trustworthy articles on prediabetes, food and exercise, linked to their sources.', 4) +
+    `<p class="small">Short, trustworthy reads behind everything in this app. Each opens the original source.</p>` +
+    READING.map((g) => `<div class="section-title">${esc(g.title)}</div><div class="card"><p>${esc(g.intro)}</p>${sourceLinks(g.items).replace('<div class="sources-h">Sources</div>', '')}</div>`).join('') +
     `<p class="note">This app is for education and habit building. It is not medical advice. Talk to your doctor about your own targets and test results.</p>`
 };
 
@@ -229,6 +311,30 @@ document.addEventListener('click', (e) => {
     case 'sex-switch': S.sex = S.sex === 'female' ? 'male' : 'female'; save(); render(); showSettings(); break;
     case 'settings': showSettings(); break;
     case 'log': logFood(act.dataset.f); break;
+    case 'pickday': ui.day = Number(act.dataset.d); render(); break;
+    case 'done': {
+      const d = Number(act.dataset.d);
+      if (!S.planStart) S.planStart = startOfDay(Date.now());
+      S.workouts = S.workouts.filter((x) => x.d !== d); S.workouts.push({ d, s: sessionKeyOn(d), t: Date.now() }); save(); render();
+      toast(weekMinutes() >= WEEKLY_MINUTES ? `Workout done. You've hit ${WEEKLY_MINUTES} minutes this week!` : 'Workout done. Nice work.');
+      break;
+    }
+    case 'undone': S.workouts = S.workouts.filter((x) => x.d !== Number(act.dataset.d)); save(); render(); break;
+    case 'habit': {
+      S.habits.push({ id: uid(), t: Date.now(), h: act.dataset.h }); save(); render();
+      const h = HABITS.find((x) => x.id === act.dataset.h);
+      toast(`${h.label}: ${habitCount(h.id, startOfDay(Date.now()))} today`, { act: 'undo-habit', id: S.habits[S.habits.length - 1].id, label: 'Undo' });
+      break;
+    }
+    case 'undo-habit': S.habits = S.habits.filter((x) => x.id !== id); save(); render(); $('#toast').hidden = true; break;
+    case 'why-habit': {
+      const h = HABITS.find((x) => x.id === act.dataset.h);
+      sheet(`<h2>${esc(h.label)}</h2><p>${esc(h.why)}</p>${sourceLinks(h.sources)}<button class="btn primary" data-act="close">Done</button>`);
+      break;
+    }
+    case 'why-minutes':
+      sheet(`<h2>150 minutes a week</h2><p>The American Diabetes Association recommends at least 150 minutes a week of moderate activity for people with prediabetes, along with losing 5–7% of body weight if you're overweight. Spread it over at least 3 days, with no more than 2 days in a row off. Workouts and 10-minute walks after meals both count here.</p>${sourceLinks(['adaPrevent', 'adaTargets', 'pag'])}<button class="btn primary" data-act="close">Done</button>`);
+      break;
     case 'why': showWhy(act.dataset.k); break;
     case 'undo': case 'remove':
       S.food = S.food.filter((x) => x.id !== id); save(); render();
