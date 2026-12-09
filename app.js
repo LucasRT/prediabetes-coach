@@ -3,6 +3,7 @@
    Everything is stored on this device in localStorage. Educational only, not medical advice.
    Guidance content (limits, foods, sources) lives in data.js. */
 
+const APP_VERSION = '2026-12-08.9';
 const STORE_KEY = 'pdc.v1';
 const SCREENS = ['today', 'food', 'workouts', 'learn'];
 const DAY = 86400000;
@@ -314,7 +315,17 @@ function showSettings() {
     <button class="btn" data-act="backup">Save a backup file</button>
     <label class="btn" style="display:flex;align-items:center;justify-content:center">Restore from a backup<input type="file" accept="application/json,.json" data-act="restore" hidden></label>
     <button class="btn" data-act="reset" style="color:var(--over)">Erase all data</button>
+    <button class="btn" data-act="update">Check for updates</button>
+    <p class="note">Version ${APP_VERSION}. Updating keeps your data.</p>
     <button class="btn primary" data-act="close">Done</button>`);
+}
+async function forceUpdate() {
+  toast('Updating…');
+  try {
+    if ('serviceWorker' in navigator) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+    if (window.caches) for (const k of await caches.keys()) await caches.delete(k);
+  } catch (e) { /* reload anyway */ }
+  location.replace(location.pathname + '?v=' + Date.now() + location.hash);
 }
 function backup() {
   const blob = new Blob([JSON.stringify(S, null, 2)], { type: 'application/json' });
@@ -385,6 +396,7 @@ document.addEventListener('click', (e) => {
       if (act.dataset.act === 'undo') { $('#toast').hidden = true; } else toast('Removed');
       break;
     case 'backup': backup(); break;
+    case 'update': forceUpdate(); break;
     case 'reset':
       if (act.dataset.confirm) { const sex = S.sex; S = fresh(); S.acceptedNotice = true; S.sex = sex; save(); sheet(); render(); toast('All data erased'); }
       else { act.dataset.confirm = '1'; act.textContent = 'Tap again to erase everything'; }
