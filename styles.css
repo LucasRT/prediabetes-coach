@@ -50,3 +50,47 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .sheet { background: var(--ground); width: 100%; max-width: 480px; border-radius: 20px 20px 0 0; padding: 24px 20px calc(env(safe-area-inset-bottom) + 20px); display: flex; flex-direction: column; gap: 14px; max-height: 90vh; overflow-y: auto; }
 .sheet h2 { margin: 0; font-size: 20px; }
 .sheet p { margin: 0; font-size: 15px; line-height: 1.5; color: var(--muted); }
+.small { font-size: 13px; color: var(--muted); margin: 0; line-height: 1.4; }
+.section-title { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; margin: 8px 0 -6px; }
+.meters { display: flex; flex-direction: column; gap: 10px; }
+.meter { border: none; background: transparent; padding: 0; text-align: left; display: flex; flex-direction: column; gap: 6px; }
+.meter-top { display: flex; justify-content: space-between; font-size: 14px; font-weight: 600; }
+.meter-top span:last-child { font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+.bar { height: 10px; border-radius: 5px; background: var(--chip); overflow: hidden; }
+.bar i { display: block; height: 100%; border-radius: 5px; background: var(--accent); transition: width 0.3s; }
+.meter.near .bar i { background: var(--warn); }
+.meter.over .bar i { background: var(--over); }
+.meter.near .meter-top span:last-child { color: var(--warn); }
+.meter.over .meter-top span:last-child { color: var(--over); }
+.list { display: flex; flex-direction: column; }
+.row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.row .text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.row .title { font-size: 15px; font-weight: 500; }
+.row .sub { font-size: 12px; color: var(--muted); }
+.icon-btn.small { font-size: 14px; color: var(--muted); margin: -6px; }
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tile { text-align: left; border: 1px solid var(--line); background: var(--card); border-radius: 14px; padding: 12px; display: flex; flex-direction: column; gap: 2px; min-height: 84px; }
+.tile:active { transform: scale(0.97); background: var(--chip); }
+.tile .t { font-size: 15px; font-weight: 600; line-height: 1.25; }
+.tile .s { font-size: 12px; color: var(--muted); }
+.tile .g { font-size: 12px; font-weight: 600; color: var(--warn); margin-top: auto; }
+.tile.good { background: var(--accent-soft); border-color: transparent; }
+.tile.good .g { color: var(--accent); }
+.pill.near { background: var(--warn-soft); color: var(--warn); }
+.pill.over { background: var(--over-soft); color: var(--over); }
+.swap { background: var(--accent-soft); border-radius: 12px; padding: 12px; font-size: 15px; }
+.sources { display: flex; flex-direction: column; gap: 8px; }
+.sources-h { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6px; }
+.sources a { display: flex; flex-direction: column; text-decoration: none; font-size: 15px; font-weight: 500; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.sources a span { font-size: 12px; color: var(--muted); font-weight: 400; }
+.choice { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.toast { display: flex; align-items: center; gap: 12px; }
+.toast-act { border: none; background: none; color: #8FD3AE; font-weight: 700; padding: 0; }
+.wk { position: relative; display: flex; height: 128px; gap: 8px; }
+.wk-col { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px; }
+.wk-col span { font-size: 11px; color: var(--muted); height: 16px; }
+.wk-bar { width: 100%; max-width: 28px; border-radius: 6px 6px 2px 2px; background: var(--accent); min-height: 2px; }
+.wk-bar.near { background: var(--warn); }
+.wk-bar.over { background: var(--over); }
+.wk-line { position: absolute; left: 0; right: 0; border-top: 1.5px dashed var(--muted); opacity: 0.6; }
+.toast { width: min(92%, 380px); justify-content: space-between; }

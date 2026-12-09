@@ -1,12 +1,15 @@
 'use strict';
 /* Prediabetes Coach: guided food limits, a gym plan and habits, with sourced reading.
-   Everything is stored on this device in localStorage. Educational only, not medical advice. */
+   Everything is stored on this device in localStorage. Educational only, not medical advice.
+   Guidance content (limits, foods, sources) lives in data.js. */
 
 const STORE_KEY = 'pdc.v1';
 const SCREENS = ['today', 'food', 'workouts', 'learn'];
+const DAY = 86400000;
+const WARN_AT = 0.8;
 
 /* ---------- state ---------- */
-function fresh() { return { version: 1, created: Date.now(), acceptedNotice: false, food: [], workouts: [], habits: [] }; }
+function fresh() { return { version: 1, created: Date.now(), acceptedNotice: false, sex: null, food: [], workouts: [], habits: [] }; }
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE_KEY));
@@ -16,35 +19,150 @@ function load() {
 }
 let S = load();
 function save() { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 /* ---------- helpers ---------- */
 const $ = (sel) => document.querySelector(sel);
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const GEAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6M19 12l2-1-1-3-2 .2-1.2-1.2.2-2-3-1-1 2h-2l-1-2-3 1 .2 2L6 7.2 4 7 3 10l2 1v2l-2 1 1 3 2-.2 1.2 1.2-.2 2 3 1 1-2h2l1 2 3-1-.2-2 1.2-1.2 2 .2 1-3-2-1z"/></svg>';
-function toast(msg) {
-  const t = $('#toast'); t.textContent = msg; t.hidden = false;
-  clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, 2400);
+function toast(msg, action) {
+  const t = $('#toast');
+  t.innerHTML = esc(msg) + (action ? ` <button class="toast-act" data-act="${action.act}" data-id="${esc(action.id)}">${esc(action.label)}</button>` : '');
+  t.hidden = false;
+  clearTimeout(toast.h); toast.h = setTimeout(() => { t.hidden = true; }, 4000);
 }
 function sheet(html) {
   const w = $('#sheet');
   if (!html) { w.hidden = true; w.innerHTML = ''; return; }
   w.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`; w.hidden = false;
 }
-const today = () => new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+const startOfDay = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime(); };
+const todayLabel = () => new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+const timeLabel = (t) => new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const sourceLinks = (keys) => `<div class="sources"><div class="sources-h">Sources</div>${keys.map((k) => {
+  const s = SOURCES[k];
+  return `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}<span>${esc(s.org)}</span></a>`;
+}).join('')}</div>`;
+
+/* ---------- food math ---------- */
+function totalsFor(dayStart) {
+  const t = { sugar: 0, drinks: 0, refined: 0, good: 0 };
+  for (const e of S.food) {
+    if (e.t < dayStart || e.t >= dayStart + DAY) continue;
+    const f = FOOD[e.f]; if (!f) continue;
+    t.sugar += f.sugar || 0; t.drinks += f.drinks || 0; t.refined += f.refined || 0; if (f.good) t.good += 1;
+  }
+  return t;
+}
+const limitOf = (k) => LIMITS[k].amount(S.sex);
+/* 'ok', 'near' or 'over'. A limit of 0 (sugary drinks) is over at the first one. */
+function levelOf(k, v) {
+  const lim = limitOf(k);
+  if (lim === 0) return v > 0 ? 'over' : 'ok';
+  if (v > lim) return 'over';
+  if (v >= lim * WARN_AT) return 'near';
+  return 'ok';
+}
+const fmt = (k, v) => (k === 'drinks' ? String(v) : k === 'sugar' ? `${v} g` : `${v}`);
+function meter(k, v) {
+  const L = LIMITS[k], lim = limitOf(k), lvl = levelOf(k, v);
+  const pct = lim === 0 ? (v > 0 ? 100 : 0) : Math.min(100, (v / lim) * 100);
+  const right = lim === 0 ? (v === 0 ? 'None today' : `${v} today, aim for none`) : `${fmt(k, v)} of ${fmt(k, lim)}${L.unit === 'servings' ? ' servings' : ''}`;
+  return `<button class="meter ${lvl}" data-act="why" data-k="${k}">
+    <div class="meter-top"><span>${esc(L.label)}</span><span>${esc(right)}</span></div>
+    <div class="bar"><i style="width:${pct}%"></i></div></button>`;
+}
+const meters = (t) => `<div class="meters">${meter('sugar', t.sugar)}${meter('drinks', t.drinks)}${meter('refined', t.refined)}</div>`;
+
+function weekChart() {
+  const d0 = startOfDay(Date.now()), lim = limitOf('sugar');
+  const days = [];
+  for (let i = 6; i >= 0; i--) { const d = d0 - i * DAY; days.push({ d, v: totalsFor(d).sugar }); }
+  const max = Math.max(lim * 1.5, ...days.map((x) => x.v));
+  const bars = days.map((x) => {
+    const lvl = levelOf('sugar', x.v);
+    return `<div class="wk-col"><div class="wk-bar ${lvl}" style="height:${Math.round((x.v / max) * 100)}px" title="${x.v} g"></div>
+      <span>${new Date(x.d).toLocaleDateString([], { weekday: 'narrow' })}</span></div>`;
+  }).join('');
+  return `<div class="card"><h2>Added sugar, last 7 days</h2>
+    <div class="wk"><div class="wk-line" style="bottom:${22 + Math.round((lim / max) * 100)}px"></div>${bars}</div>
+    <p class="small">Dashed line: your daily limit of ${lim} g.</p></div>`;
+}
+
+/* ---------- logging and alerts ---------- */
+function logFood(id) {
+  const f = FOOD[id]; if (!f) return;
+  const d0 = startOfDay(Date.now());
+  const before = totalsFor(d0);
+  const entry = { id: uid(), t: Date.now(), f: id };
+  S.food.push(entry); save();
+  const after = totalsFor(d0);
+  render();
+
+  // Alert on the most serious limit this entry moved into a worse level.
+  const rank = { ok: 0, near: 1, over: 2 };
+  let hit = null;
+  for (const k of ['drinks', 'sugar', 'refined']) {
+    const a = levelOf(k, before[k]), b = levelOf(k, after[k]);
+    if (rank[b] > rank[a] && (!hit || rank[b] > rank[hit.lvl])) hit = { k, lvl: b };
+  }
+  if (hit) return showAlert(f, hit.k, hit.lvl, after);
+  if (f.good) return toast(`Logged ${f.label.toLowerCase()}. Good choice.`, { act: 'undo', id: entry.id, label: 'Undo' });
+  const meal = (f.sugar || 0) > MEAL_SUGAR ? ` That's over the ~${MEAL_SUGAR} g per meal guideline.` : '';
+  toast(`Logged ${f.label.toLowerCase()}.${meal}`, { act: 'undo', id: entry.id, label: 'Undo' });
+}
+function showAlert(f, k, lvl, t) {
+  const L = LIMITS[k], lim = limitOf(k);
+  const title = lvl === 'over' ? `Over today's ${L.label.toLowerCase()} limit` : `Getting close on ${L.label.toLowerCase()}`;
+  const status = lim === 0 ? `${t[k]} sugary drink${t[k] === 1 ? '' : 's'} today.` : `${fmt(k, t[k])} of ${fmt(k, lim)}${L.unit === 'servings' ? ' servings' : ''} today.`;
+  const swap = f.swap && FOOD[f.swap] ? `<div class="swap"><b>Next time, try:</b> ${esc(FOOD[f.swap].label)} (${esc(FOOD[f.swap].serving)})</div>` : '';
+  sheet(`<span class="pill ${lvl}">${lvl === 'over' ? 'Over limit' : 'Near limit'}</span>
+    <h2>${esc(title)}</h2>
+    <p><b>${esc(status)}</b> ${lvl === 'over' ? 'One day over is not a failure. What matters is the pattern across the week.' : 'Consider sticking to better choices for the rest of today.'}</p>
+    <p>${esc(L.why(S.sex))}</p>
+    ${f.note ? `<p>${esc(f.note)}</p>` : ''}
+    ${swap}
+    ${sourceLinks(L.sources)}
+    <button class="btn primary" data-act="close">Got it</button>`);
+}
+function showWhy(k) {
+  const L = LIMITS[k];
+  sheet(`<h2>${esc(L.label)}</h2><p>${esc(L.why(S.sex))}</p>${sourceLinks(L.sources)}<button class="btn primary" data-act="close">Done</button>`);
+}
 
 /* ---------- screens ---------- */
 function header(title) {
-  return `<div class="top"><div><div class="date">${esc(today())}</div><h1>${esc(title)}</h1></div>
+  return `<div class="top"><div><div class="date">${esc(todayLabel())}</div><h1>${esc(title)}</h1></div>
     <button class="icon-btn" data-act="settings" aria-label="Settings">${GEAR}</button></div>`;
 }
 const soon = (title, text, step) => `<div class="card"><span class="pill">Coming in step ${step}</span><h2>${esc(title)}</h2><p>${esc(text)}</p></div>`;
 
+function foodLog() {
+  const d0 = startOfDay(Date.now());
+  const items = S.food.filter((e) => e.t >= d0 && FOOD[e.f]).sort((a, b) => b.t - a.t);
+  if (!items.length) return '<p class="small">Nothing logged today. Tap a food below each time you have it.</p>';
+  return `<div class="list">${items.map((e) => {
+    const f = FOOD[e.f];
+    const bits = [f.sugar ? `${f.sugar} g sugar` : '', f.refined ? `${f.refined} refined` : '', f.drinks ? 'sugary drink' : '', f.good ? 'better choice' : ''].filter(Boolean).join(' · ');
+    return `<div class="row"><div class="text"><span class="title">${esc(f.label)}</span><span class="sub">${esc(timeLabel(e.t))} · ${esc(bits)}</span></div>
+      <button class="icon-btn small" data-act="remove" data-id="${esc(e.id)}" aria-label="Remove ${esc(f.label)}">✕</button></div>`;
+  }).join('')}</div>`;
+}
+function foodPicker() {
+  return GROUPS.map((g) => `<div class="section-title">${esc(g)}</div><div class="tiles">${FOODS.filter((f) => f.group === g).map((f) => {
+    const tag = [f.sugar ? `${f.sugar} g sugar` : '', f.refined ? `${f.refined} refined` : '', f.drinks && !f.sugar ? 'sugary drink' : '', f.good ? 'Better choice' : ''].filter(Boolean).join(' · ');
+    return `<button class="tile${f.good ? ' good' : ''}" data-act="log" data-f="${f.id}"><span class="t">${esc(f.label)}</span><span class="s">${esc(f.serving)}</span><span class="g">${esc(tag)}</span></button>`;
+  }).join('')}</div>`).join('');
+}
+
 const VIEWS = {
   today: () => header('Today') +
-    soon('Food limits', 'A daily summary of sweets, sugary drinks and refined carbs against evidence-based limits, with a warning as you get close.', 2) +
+    `<div class="card"><h2>Food limits today</h2>${meters(totalsFor(startOfDay(Date.now())))}
+      <button class="btn" data-go="food">Log food</button></div>` +
     soon("Today's workout", 'Your session from a ready-made weekly gym plan, plus habits like a short walk after meals.', 3),
-  food: () => header('Food') +
-    soon('Log what you eat', 'One-tap logging for foods like chocolate, white rice and soda, with preset limits from the American Heart Association, USDA and American Diabetes Association.', 2),
+  food: () => header('Food') + meters(totalsFor(startOfDay(Date.now()))) +
+    `<p class="small">Tap a bar to see where each limit comes from. Amounts are typical; check labels for your exact product.</p>` +
+    `<div class="section-title">Today</div>${foodLog()}` + foodPicker() + weekChart(),
   workouts: () => header('Workouts') +
     soon('Your weekly gym plan', 'About 150 minutes of moderate cardio and 2 to 3 strength days a week, with instructions and gradual progression.', 3),
   learn: () => header('Learn') +
@@ -54,23 +172,27 @@ const VIEWS = {
 
 function render() {
   const screen = SCREENS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'today';
+  const keep = render.last === screen ? window.scrollY : 0;
   $('#app').innerHTML = VIEWS[screen]();
   document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-current', b.dataset.go === screen ? 'page' : 'false'));
-  window.scrollTo(0, 0);
+  window.scrollTo(0, keep); render.last = screen;
 }
 
-/* ---------- first run notice ---------- */
+/* ---------- first run ---------- */
 function showNotice() {
   sheet(`<h2>Welcome</h2>
     <p>This app guides you through food limits, a gym plan and daily habits that research links to reversing prediabetes. Each recommendation links to its source.</p>
     <p>It is for education only and is not medical advice. Check with your doctor before starting a new exercise program, and follow their advice about your own numbers.</p>
     <p>Your data stays on this phone.</p>
-    <button class="btn primary" data-act="accept">I understand</button>`);
+    <p><b>One question:</b> the American Heart Association sets different added sugar limits by sex. Which should the app use?</p>
+    <div class="choice"><button class="btn" data-act="sex" data-v="male">Male (36 g)</button><button class="btn" data-act="sex" data-v="female">Female (25 g)</button></div>`);
 }
 
 /* ---------- settings: backup, restore, reset ---------- */
 function showSettings() {
   sheet(`<h2>Settings</h2>
+    <p>Added sugar limit: <b>${limitOf('sugar')} g a day</b>, the American Heart Association's limit for ${S.sex === 'female' ? 'women' : 'men'}.</p>
+    <button class="btn" data-act="sex-switch">Use the ${S.sex === 'female' ? "men's (36 g)" : "women's (25 g)"} limit instead</button>
     <p>Your data is stored only on this phone. Save a backup file now and then so you don't lose it.</p>
     <button class="btn" data-act="backup">Save a backup file</button>
     <label class="btn" style="display:flex;align-items:center;justify-content:center">Restore from a backup<input type="file" accept="application/json,.json" data-act="restore" hidden></label>
@@ -97,16 +219,24 @@ function restore(file) {
 
 /* ---------- events ---------- */
 document.addEventListener('click', (e) => {
-  const go = e.target.closest('[data-go]');
-  if (go) { location.hash = go.dataset.go; return; }
   const act = e.target.closest('[data-act]');
-  if (!act) { if (e.target.id === 'sheet' && S.acceptedNotice) sheet(); return; }
+  const go = e.target.closest('[data-go]');
+  if (go && !act) { sheet(); location.hash = go.dataset.go; return; }
+  if (!act) { if (e.target.id === 'sheet' && S.acceptedNotice && S.sex) sheet(); return; }
+  const id = act.dataset.id;
   switch (act.dataset.act) {
-    case 'accept': S.acceptedNotice = true; save(); sheet(); break;
+    case 'sex': S.sex = act.dataset.v; S.acceptedNotice = true; save(); sheet(); render(); break;
+    case 'sex-switch': S.sex = S.sex === 'female' ? 'male' : 'female'; save(); render(); showSettings(); break;
     case 'settings': showSettings(); break;
+    case 'log': logFood(act.dataset.f); break;
+    case 'why': showWhy(act.dataset.k); break;
+    case 'undo': case 'remove':
+      S.food = S.food.filter((x) => x.id !== id); save(); render();
+      if (act.dataset.act === 'undo') { $('#toast').hidden = true; } else toast('Removed');
+      break;
     case 'backup': backup(); break;
     case 'reset':
-      if (act.dataset.confirm) { S = fresh(); S.acceptedNotice = true; save(); sheet(); render(); toast('All data erased'); }
+      if (act.dataset.confirm) { const sex = S.sex; S = fresh(); S.acceptedNotice = true; S.sex = sex; save(); sheet(); render(); toast('All data erased'); }
       else { act.dataset.confirm = '1'; act.textContent = 'Tap again to erase everything'; }
       break;
     case 'close': sheet(); break;
@@ -116,5 +246,5 @@ document.addEventListener('change', (e) => { if (e.target.dataset.act === 'resto
 window.addEventListener('hashchange', render);
 
 render();
-if (!S.acceptedNotice) showNotice();
+if (!S.acceptedNotice || !S.sex) showNotice();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
