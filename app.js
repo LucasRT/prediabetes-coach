@@ -175,21 +175,13 @@ function sessionCard(dayStart, label) {
           ${figSvg(k)}<p class="cue">${esc((FIGS[k] || {}).cue || '')}</p><p>${esc(ex.how)}</p>${ex.url ? `<a href="${esc(ex.url)}" target="_blank" rel="noopener">Photos and step-by-step guide (American Council on Exercise) ↗</a>` : ''}</details>`;
       }).join('') + `</div><p class="small">Finish with ${ses.cardio} minutes of moderate cardio.</p>`;
   } else {
-    body = `<p>${esc(ses.how)}</p>`;
+    body = (ses.type === 'cardio' ? `${figSvg('treadmill')}<p class="cue">${esc(FIGS.treadmill.cue)}</p>` : '') + `<p>${esc(ses.how)}</p>`;
   }
   const canMark = ses.type !== 'rest' && dayStart <= d0;
   const btn = !canMark ? '' : done
     ? `<button class="btn done" data-act="undone" data-d="${dayStart}">Done ✓ · tap to undo</button>`
     : `<button class="btn primary" data-act="done" data-d="${dayStart}">Mark ${isToday ? "today's" : 'this'} workout done</button>`;
   return `<div class="card"><span class="pill">${esc(dayName)}</span><h2>${esc(ses.title)}</h2>${body}${btn}</div>`;
-}
-function nextStrength(from) {
-  if (sessionOn(from).type === 'strength') return '';
-  for (let i = 1; i <= 7; i++) {
-    const d = from + i * DAY;
-    if (sessionOn(d).type === 'strength') return sessionCard(d, `Next strength day: ${new Date(d).toLocaleDateString([], { weekday: 'long' })}`);
-  }
-  return '';
 }
 function weekStrip(sel) {
   const ws = weekStart(), d0 = startOfDay(Date.now());
@@ -217,7 +209,7 @@ function workoutsView() {
   const sel = ui.day && ui.day >= weekStart() ? ui.day : d0;
   return header('Workouts') +
     `<div class="card"><span class="pill">Week ${w} · ${esc(ph.name)}</span><p>${esc(ph.effort)}</p>${minutesMeter()}</div>` +
-    weekStrip(sel) + sessionCard(sel) + nextStrength(sel) +
+    weekStrip(sel) + sessionCard(sel) +
     `<div class="card"><h2>About this plan</h2><p>Three full-body strength days that never fall back to back, cardio on the days between, and never more than two days in a row off. That adds up to the 150 minutes a week the American Diabetes Association recommends, plus the 2 to 3 strength sessions both it and the American College of Sports Medicine advise. Weights start light and build over the first 5 weeks.</p>
       <p>New to the gym, or have joint, heart or other health issues? Check with your doctor first, and ask a trainer to check your form.</p>
       ${sourceLinks(['adaTargets', 'acsm', 'acsmSummary', 'pag'])}</div>`;

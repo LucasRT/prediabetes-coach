@@ -1,5 +1,5 @@
 // Offline support: network first so updates show right away, cache as the fallback when offline.
-const CACHE = 'pdc-v7';
+const CACHE = 'pdc-v8';
 const FILES = ['./', 'index.html', 'styles.css', 'data.js', 'figures.js', 'app.js', 'manifest.webmanifest', 'icons/apple-touch-icon.png', 'icons/icon-192.png'];
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => {
