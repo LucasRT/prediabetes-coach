@@ -171,9 +171,9 @@ function sessionCard(dayStart) {
     body = `<p class="small">Warm up 5 minutes on a bike or treadmill. Rest 60–90 seconds between sets.</p><div class="exlist">` +
       ses.exercises.map((k) => {
         const ex = EXERCISES[k];
-        return `<details class="ex"><summary><span>${esc(ex.name)}</span><b>${esc(setsReps(ex, ph))}</b></summary>
+        return `<details class="ex"><summary><span class="ex-name">${esc(ex.name)}<small>▶ Watch how</small></span><b>${esc(setsReps(ex, ph))}</b><i class="chev" aria-hidden="true">›</i></summary>
           ${figSvg(k)}<p class="cue">${esc((FIGS[k] || {}).cue || '')}</p><p>${esc(ex.how)}</p>${ex.url ? `<a href="${esc(ex.url)}" target="_blank" rel="noopener">Photos and step-by-step guide (American Council on Exercise) ↗</a>` : ''}</details>`;
-      }).join('') + `</div><p class="small">Finish with ${ses.cardio} minutes of moderate cardio. Tap an exercise for how to do it.</p>`;
+      }).join('') + `</div><p class="small">Finish with ${ses.cardio} minutes of moderate cardio.</p>`;
   } else {
     body = `<p>${esc(ses.how)}</p>`;
   }

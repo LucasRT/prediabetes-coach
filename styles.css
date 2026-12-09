@@ -147,3 +147,9 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .seg { gap: 4px; }
 .seg button { padding: 0 11px; font-size: 13px; }
 .fig { max-width: 240px; }
+.ex summary { align-items: center; gap: 10px; }
+.ex-name { flex: 1; display: flex; flex-direction: column; }
+.ex-name small { font-size: 12px; font-weight: 600; color: var(--accent); }
+.ex[open] .ex-name small { visibility: hidden; }
+.chev { font-style: normal; font-size: 22px; color: var(--muted); transition: transform 0.2s; }
+.ex[open] .chev { transform: rotate(90deg); }
