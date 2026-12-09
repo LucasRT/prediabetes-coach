@@ -161,11 +161,11 @@ function setsReps(ex, ph) {
   if (ex.timed) return `${ph.sets} sets`;
   return `${ph.sets} × ${ph.reps}`;
 }
-function sessionCard(dayStart) {
+function sessionCard(dayStart, label) {
   const key = sessionKeyOn(dayStart), ses = SESSIONS[key], ph = phaseOf(planWeek());
   const d0 = startOfDay(Date.now());
   const isToday = dayStart === d0, done = isDone(dayStart);
-  const dayName = isToday ? 'Today' : new Date(dayStart).toLocaleDateString([], { weekday: 'long' });
+  const dayName = label || (isToday ? 'Today' : new Date(dayStart).toLocaleDateString([], { weekday: 'long' }));
   let body = '';
   if (ses.type === 'strength') {
     body = `<p class="small">Warm up 5 minutes on a bike or treadmill. Rest 60–90 seconds between sets.</p><div class="exlist">` +
@@ -182,6 +182,14 @@ function sessionCard(dayStart) {
     ? `<button class="btn done" data-act="undone" data-d="${dayStart}">Done ✓ · tap to undo</button>`
     : `<button class="btn primary" data-act="done" data-d="${dayStart}">Mark ${isToday ? "today's" : 'this'} workout done</button>`;
   return `<div class="card"><span class="pill">${esc(dayName)}</span><h2>${esc(ses.title)}</h2>${body}${btn}</div>`;
+}
+function nextStrength(from) {
+  if (sessionOn(from).type === 'strength') return '';
+  for (let i = 1; i <= 7; i++) {
+    const d = from + i * DAY;
+    if (sessionOn(d).type === 'strength') return sessionCard(d, `Next strength day: ${new Date(d).toLocaleDateString([], { weekday: 'long' })}`);
+  }
+  return '';
 }
 function weekStrip(sel) {
   const ws = weekStart(), d0 = startOfDay(Date.now());
@@ -209,7 +217,7 @@ function workoutsView() {
   const sel = ui.day && ui.day >= weekStart() ? ui.day : d0;
   return header('Workouts') +
     `<div class="card"><span class="pill">Week ${w} · ${esc(ph.name)}</span><p>${esc(ph.effort)}</p>${minutesMeter()}</div>` +
-    weekStrip(sel) + sessionCard(sel) +
+    weekStrip(sel) + sessionCard(sel) + nextStrength(sel) +
     `<div class="card"><h2>About this plan</h2><p>Three full-body strength days that never fall back to back, cardio on the days between, and never more than two days in a row off. That adds up to the 150 minutes a week the American Diabetes Association recommends, plus the 2 to 3 strength sessions both it and the American College of Sports Medicine advise. Weights start light and build over the first 5 weeks.</p>
       <p>New to the gym, or have joint, heart or other health issues? Check with your doctor first, and ask a trainer to check your form.</p>
       ${sourceLinks(['adaTargets', 'acsm', 'acsmSummary', 'pag'])}</div>`;
