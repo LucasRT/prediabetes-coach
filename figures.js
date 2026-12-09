@@ -71,8 +71,14 @@ const FIGS = {
   }
 };
 
+/* Rendered clips (Lucas's Lemo-Opuscar library, ai-film/exercise-demos) in media/<key>.mp4 with a poster JPG.
+   The stick-figure poses above are kept as the fallback if a clip is missing. */
+const CLIPS = ['gobletSquat', 'dbBench', 'cableRow', 'plank', 'rdl', 'pulldown', 'shoulderPress', 'birdDog', 'legPress', 'pushUp', 'bentRow', 'carry', 'treadmill'];
 function figSvg(key) {
   const f = FIGS[key]; if (!f) return '';
+  if (CLIPS.includes(key)) {
+    return `<video class="clip" src="media/${key}.mp4" poster="media/${key}.jpg" autoplay muted loop playsinline preload="metadata" aria-label="Demo: ${esc(f.cue)}"></video>`;
+  }
   return `<svg class="fig" viewBox="20 0 170 130" data-fig="${key}" role="img" aria-label="Animated demo: ${esc(f.cue)}">
     <g class="fig-static">${f.props || ''}<path d="M20 122.5h170"/></g><g class="fig-live"></g></svg>`;
 }
@@ -109,4 +115,7 @@ function animateFigs() {
   });
   requestAnimationFrame(animateFigs);
 }
-function startFigs() { if (!animateFigs.on) requestAnimationFrame(animateFigs); }
+function startFigs() {
+  document.querySelectorAll('video.clip').forEach((v) => { if (v.getClientRects().length && v.paused) v.play().catch(() => {}); });
+  if (!animateFigs.on) requestAnimationFrame(animateFigs);
+}

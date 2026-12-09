@@ -153,3 +153,4 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .ex[open] .ex-name small { visibility: hidden; }
 .chev { font-style: normal; font-size: 22px; color: var(--muted); transition: transform 0.2s; }
 .ex[open] .chev { transform: rotate(90deg); }
+.clip { width: 100%; max-width: 280px; aspect-ratio: 1; display: block; margin: 0 auto 4px; border-radius: 14px; background: #F4ECDF; object-fit: cover; }

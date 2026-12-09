@@ -292,6 +292,7 @@ function render() {
   $('#app').innerHTML = VIEWS[screen]();
   document.querySelectorAll('.tabs button').forEach((b) => b.setAttribute('aria-current', b.dataset.go === screen ? 'page' : 'false'));
   window.scrollTo(0, keep); render.last = screen;
+  startFigs();
 }
 
 /* ---------- first run ---------- */
