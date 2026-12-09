@@ -119,3 +119,31 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .count { width: 44px; height: 44px; border-radius: 22px; border: 1.5px solid var(--accent); background: var(--card); color: var(--accent); font-size: 22px; font-weight: 600; }
 .count.on { background: var(--accent); color: #fff; }
 .count:disabled { opacity: 0.4; }
+.seg { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -20px; padding: 0 20px; position: sticky; top: 0; background: var(--ground); z-index: 2; padding-top: calc(env(safe-area-inset-top) + 8px); padding-bottom: 8px; }
+.seg::-webkit-scrollbar { display: none; }
+.seg button { flex: none; height: 36px; padding: 0 16px; border-radius: 18px; border: 1px solid var(--line); background: var(--card); font-size: 14px; font-weight: 600; color: var(--muted); }
+.seg button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.tile { min-height: 70px; padding: 10px 12px; }
+.tile.add { border: 1.5px dashed #CFCBC4; background: transparent; justify-content: center; }
+.tile.add .t { color: var(--accent); }
+.form { display: flex; flex-direction: column; gap: 12px; }
+.form label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; }
+.form input:not([type=checkbox]) { height: 46px; border: 1px solid #D9D7D2; border-radius: 12px; padding: 0 14px; font: inherit; font-size: 16px; font-weight: 400; background: var(--card); }
+.form small { font-weight: 400; color: var(--muted); font-size: 12px; }
+.form label.check { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 8px; }
+.form label.check input { width: 22px; height: 22px; accent-color: var(--accent); }
+.form label.check small { flex-basis: 100%; }
+.count.minus { border-color: #D9D7D2; color: var(--muted); }
+.fig { width: 100%; max-width: 320px; height: auto; display: block; margin: 0 auto 4px; background: var(--accent-soft); border-radius: 12px; }
+.fig .fig-static { fill: none; stroke: #B9C9BF; stroke-width: 3; stroke-linecap: round; }
+.fig .fig-static rect { fill: #CFDDD4; stroke: none; }
+.fig .limb { fill: none; stroke: var(--ink); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
+.fig .far { fill: none; stroke: #8A8A90; stroke-width: 5; stroke-linecap: round; }
+.fig .headc { fill: var(--ink); }
+.fig .db { fill: var(--accent); }
+.fig .bar { stroke: var(--accent); stroke-width: 4; stroke-linecap: round; }
+.fig .cable { stroke: #8A8A90; stroke-width: 1.5; stroke-dasharray: 3 3; }
+.ex .cue { text-align: center; font-weight: 600; color: var(--accent) !important; }
+.seg { gap: 4px; }
+.seg button { padding: 0 11px; font-size: 13px; }
+.fig { max-width: 240px; }

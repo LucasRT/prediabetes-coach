@@ -95,15 +95,15 @@ const PHASES = [
 /* how: short form cues. url: an exercise demo where one was checked. */
 const EXERCISES = {
   gobletSquat: { name: 'Goblet squat', how: 'Hold a dumbbell at your chest. Feet shoulder-width apart, sit your hips back and down until thighs are about parallel, chest up, knees tracking over toes. Stand up by pushing through your whole foot.', url: 'https://www.acefitness.org/resources/everyone/exercise-library/362/goblet-squat/' },
-  dbBench: { name: 'Dumbbell bench press', how: 'Lie on a flat bench, dumbbells over your chest. Lower them slowly to chest level, elbows at about 45° from your body, then press back up. Keep your feet planted.' },
-  cableRow: { name: 'Seated cable row', how: 'Sit tall, knees slightly bent. Pull the handle to your lower ribs, squeezing your shoulder blades together, then let your arms extend slowly. Don\'t lean back to cheat the weight.' },
-  plank: { name: 'Plank', how: 'Forearms on the floor under your shoulders, body in a straight line from head to heels. Brace your stomach as if about to be poked. Hold 20–40 seconds per set instead of reps.', timed: true },
+  dbBench: { name: 'Dumbbell bench press', how: 'Lie on a flat bench, dumbbells over your chest. Lower them slowly to chest level, elbows at about 45° from your body, then press back up. Keep your feet planted.', url: 'https://www.acefitness.org/resources/everyone/exercise-library/19/chest-press/' },
+  cableRow: { name: 'Seated row (cable or machine)', how: 'Sit tall, knees slightly bent. Pull the handle to your lower ribs, squeezing your shoulder blades together, then let your arms extend slowly. Don\'t lean back to cheat the weight.', url: 'https://www.acefitness.org/resources/everyone/exercise-library/168/seated-row/' },
+  plank: { name: 'Plank', how: 'Forearms on the floor under your shoulders, body in a straight line from head to heels. Brace your stomach as if about to be poked. Hold 20–40 seconds per set instead of reps.', timed: true, url: 'https://www.acefitness.org/resources/everyone/exercise-library/32/front-plank/' },
   rdl: { name: 'Romanian deadlift', how: 'Hold dumbbells in front of your thighs. With a slight knee bend and a flat back, push your hips back and lower the weights along your legs to mid-shin, then drive your hips forward to stand.', url: 'https://www.acefitness.org/resources/everyone/exercise-library/317/romanian-deadlift/' },
-  pulldown: { name: 'Lat pulldown', how: 'Grip the bar a little wider than your shoulders. Pull it to your upper chest, leading with your elbows, then let it rise slowly. Keep your torso nearly upright.' },
+  pulldown: { name: 'Lat pulldown', how: 'Grip the bar a little wider than your shoulders. Pull it to your upper chest, leading with your elbows, then let it rise slowly. Keep your torso nearly upright.', url: 'https://www.acefitness.org/resources/everyone/exercise-library/158/seated-lat-pulldown/' },
   shoulderPress: { name: 'Seated dumbbell shoulder press', how: 'Sit with back support, dumbbells at shoulder height. Press overhead until arms are nearly straight, then lower slowly. Don\'t arch your lower back.' },
-  deadBug: { name: 'Dead bug', how: 'Lie on your back, arms up, knees bent at 90°. Slowly lower the opposite arm and leg toward the floor while keeping your lower back pressed down, then switch. Count each side as one rep.' },
+  birdDog: { name: 'Bird-dog', how: 'On hands and knees, hands under shoulders and knees under hips. Reach one arm forward and the opposite leg back until both are level with your body, hold for a breath, then return and switch. Keep your hips level. Count each side as one rep.', url: 'https://www.acefitness.org/resources/everyone/exercise-library/14/bird-dog/' },
   legPress: { name: 'Leg press', how: 'Feet shoulder-width on the platform. Lower until knees are at about 90° without your lower back lifting off the seat, then press back up without locking your knees.' },
-  pushUp: { name: 'Push-up (incline if needed)', how: 'Hands a bit wider than shoulders, body straight. Lower your chest toward the floor or a bench, then push back up. Use a bench or bar to make it easier until you can do full ones.' },
+  pushUp: { name: 'Push-up (incline if needed)', how: 'Hands a bit wider than shoulders, body straight. Lower your chest toward the floor or a bench, then push back up. Use a bench or bar to make it easier until you can do full ones.', url: 'https://www.acefitness.org/resources/everyone/exercise-library/41/push-up/' },
   bentRow: { name: 'Dumbbell bent-over row', how: 'Hinge forward with a flat back, dumbbells hanging. Pull them to your hips, squeezing your shoulder blades, then lower slowly.', url: 'https://www.acefitness.org/resources/everyone/exercise-library/12/bent-over-row/' },
   carry: { name: "Farmer's carry", how: 'Hold a heavy dumbbell in each hand at your sides. Walk tall with slow, steady steps for about 30–40 meters per set. Keep your shoulders back and don\'t lean.', timed: true }
 };
@@ -112,7 +112,7 @@ const EXERCISES = {
    and there are never more than 2 days in a row without activity (ADA). Cardio minutes add up to 150. */
 const SESSIONS = {
   A: { title: 'Strength A, full body', type: 'strength', exercises: ['gobletSquat', 'dbBench', 'cableRow', 'plank'], cardio: 15 },
-  B: { title: 'Strength B, full body', type: 'strength', exercises: ['rdl', 'pulldown', 'shoulderPress', 'deadBug'], cardio: 15 },
+  B: { title: 'Strength B, full body', type: 'strength', exercises: ['rdl', 'pulldown', 'shoulderPress', 'birdDog'], cardio: 15 },
   C: { title: 'Strength C, full body', type: 'strength', exercises: ['legPress', 'pushUp', 'bentRow', 'carry'], cardio: 15 },
   cardio: { title: 'Cardio, 30 minutes', type: 'cardio', cardio: 30, how: 'Incline treadmill walk, bike or elliptical at a moderate pace: you can talk but not sing. Warm up for the first 5 minutes.' },
   long: { title: 'Long walk or ride, 45 minutes', type: 'cardio', cardio: 45, how: 'Outdoors or in the gym at an easy-to-moderate pace. A good day to walk after a meal.' },

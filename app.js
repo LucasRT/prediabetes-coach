@@ -9,7 +9,7 @@ const DAY = 86400000;
 const WARN_AT = 0.8;
 
 /* ---------- state ---------- */
-function fresh() { return { version: 1, created: Date.now(), acceptedNotice: false, sex: null, planStart: null, food: [], workouts: [], habits: [] }; }
+function fresh() { return { version: 1, created: Date.now(), acceptedNotice: false, sex: null, planStart: null, food: [], custom: [], workouts: [], habits: [] }; }
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE_KEY));
@@ -19,6 +19,7 @@ function load() {
 }
 let S = load();
 function save() { localStorage.setItem(STORE_KEY, JSON.stringify(S)); }
+const getFood = (id) => FOOD[id] || S.custom.find((c) => c.id === id);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 /* ---------- helpers ---------- */
@@ -49,7 +50,7 @@ function totalsFor(dayStart) {
   const t = { sugar: 0, drinks: 0, refined: 0, good: 0 };
   for (const e of S.food) {
     if (e.t < dayStart || e.t >= dayStart + DAY) continue;
-    const f = FOOD[e.f]; if (!f) continue;
+    const f = getFood(e.f); if (!f) continue;
     t.sugar += f.sugar || 0; t.drinks += f.drinks || 0; t.refined += f.refined || 0; if (f.good) t.good += 1;
   }
   return t;
@@ -91,7 +92,7 @@ function weekChart() {
 
 /* ---------- logging and alerts ---------- */
 function logFood(id) {
-  const f = FOOD[id]; if (!f) return;
+  const f = getFood(id); if (!f) return;
   const d0 = startOfDay(Date.now());
   const before = totalsFor(d0);
   const entry = { id: uid(), t: Date.now(), f: id };
@@ -132,7 +133,7 @@ function showWhy(k) {
 
 
 /* ---------- workouts and habits ---------- */
-const ui = { day: null };
+const ui = { day: null, foodTab: 'Sweets' };
 function planWeek() {
   if (!S.planStart) return 1;
   return Math.floor((startOfDay(Date.now()) - S.planStart) / (7 * DAY)) + 1;
@@ -171,7 +172,7 @@ function sessionCard(dayStart) {
       ses.exercises.map((k) => {
         const ex = EXERCISES[k];
         return `<details class="ex"><summary><span>${esc(ex.name)}</span><b>${esc(setsReps(ex, ph))}</b></summary>
-          <p>${esc(ex.how)}</p>${ex.url ? `<a href="${esc(ex.url)}" target="_blank" rel="noopener">See a demo (American Council on Exercise)</a>` : ''}</details>`;
+          ${figSvg(k)}<p class="cue">${esc((FIGS[k] || {}).cue || '')}</p><p>${esc(ex.how)}</p>${ex.url ? `<a href="${esc(ex.url)}" target="_blank" rel="noopener">Photos and step-by-step guide (American Council on Exercise) ↗</a>` : ''}</details>`;
       }).join('') + `</div><p class="small">Finish with ${ses.cardio} minutes of moderate cardio. Tap an exercise for how to do it.</p>`;
   } else {
     body = `<p>${esc(ses.how)}</p>`;
@@ -198,6 +199,7 @@ function habitsCard() {
   return `<div class="card"><h2>Daily habits</h2>${HABITS.map((h) => {
     const n = habitCount(h.id, d0);
     return `<div class="habit"><button class="habit-info" data-act="why-habit" data-h="${h.id}"><span>${esc(h.label)}</span><small>${n} today · why?</small></button>
+      <button class="count minus" data-act="habit-minus" data-h="${h.id}" aria-label="Remove one: ${esc(h.label)}" ${n ? '' : 'disabled'}>−</button>
       <button class="count ${n ? 'on' : ''}" data-act="habit" data-h="${h.id}" aria-label="Add one: ${esc(h.label)}" ${n >= h.max ? 'disabled' : ''}>+</button></div>`;
   }).join('')}</div>`;
 }
@@ -221,20 +223,52 @@ function header(title) {
 
 function foodLog() {
   const d0 = startOfDay(Date.now());
-  const items = S.food.filter((e) => e.t >= d0 && FOOD[e.f]).sort((a, b) => b.t - a.t);
+  const items = S.food.filter((e) => e.t >= d0 && getFood(e.f)).sort((a, b) => b.t - a.t);
   if (!items.length) return '<p class="small">Nothing logged today. Tap a food below each time you have it.</p>';
   return `<div class="list">${items.map((e) => {
-    const f = FOOD[e.f];
+    const f = getFood(e.f);
     const bits = [f.sugar ? `${f.sugar} g sugar` : '', f.refined ? `${f.refined} refined` : '', f.drinks ? 'sugary drink' : '', f.good ? 'better choice' : ''].filter(Boolean).join(' · ');
     return `<div class="row"><div class="text"><span class="title">${esc(f.label)}</span><span class="sub">${esc(timeLabel(e.t))} · ${esc(bits)}</span></div>
       <button class="icon-btn small" data-act="remove" data-id="${esc(e.id)}" aria-label="Remove ${esc(f.label)}">✕</button></div>`;
   }).join('')}</div>`;
 }
-function foodPicker() {
-  return GROUPS.map((g) => `<div class="section-title">${esc(g)}</div><div class="tiles">${FOODS.filter((f) => f.group === g).map((f) => {
-    const tag = [f.sugar ? `${f.sugar} g sugar` : '', f.refined ? `${f.refined} refined` : '', f.drinks && !f.sugar ? 'sugary drink' : '', f.good ? 'Better choice' : ''].filter(Boolean).join(' · ');
-    return `<button class="tile${f.good ? ' good' : ''}" data-act="log" data-f="${f.id}"><span class="t">${esc(f.label)}</span><span class="s">${esc(f.serving)}</span><span class="g">${esc(tag)}</span></button>`;
-  }).join('')}</div>`).join('');
+const tagOf = (f) => [f.sugar ? `${f.sugar} g sugar` : '', f.refined ? `${f.refined} refined` : '', f.drinks && !f.sugar ? 'sugary drink' : '', f.good ? 'Better choice' : ''].filter(Boolean).join(' · ');
+function foodTabs() {
+  const d0 = startOfDay(Date.now());
+  const n = S.food.filter((e) => e.t >= d0 && getFood(e.f)).length;
+  const tabs = [...GROUPS.map((g) => [g, g === 'Better choices' ? 'Better' : g]), ['log', `Today${n ? ` (${n})` : ''}`]];
+  return `<div class="seg">${tabs.map(([k, label]) => `<button data-act="foodtab" data-tab="${esc(k)}" aria-pressed="${ui.foodTab === k}">${esc(label)}</button>`).join('')}</div>`;
+}
+function foodPicker(g) {
+  const items = [...FOODS.filter((f) => f.group === g), ...S.custom.filter((f) => f.group === g && !f.hidden)];
+  return `<div class="tiles">${items.map((f) => `<button class="tile${f.good ? ' good' : ''}" data-act="log" data-f="${esc(f.id)}"><span class="t">${esc(f.label)}</span><span class="s">${esc(f.serving)}</span><span class="g">${esc(tagOf(f))}</span></button>`).join('')}
+    <button class="tile add" data-act="custom" data-g="${esc(g)}"><span class="t">+ Add your own</span><span class="s">Enter a name and amount</span></button></div>`;
+}
+function customSheet(g) {
+  const sugar = g !== 'Better choices', grains = g === 'Grains', drink = g === 'Drinks';
+  const mine = S.custom.filter((f) => f.group === g && !f.hidden);
+  sheet(`<h2>Add your own ${esc(g === 'Better choices' ? 'better choice' : g.toLowerCase().replace(/s$/, ''))}</h2>
+    <form class="form" data-g="${esc(g)}">
+      <label>Name<input name="label" required maxlength="40" placeholder="${esc({ Sweets: 'e.g. Brownie', Drinks: 'e.g. Iced mocha', Grains: 'e.g. Fried rice', 'Better choices': 'e.g. Lentil soup' }[g])}"></label>
+      ${sugar ? `<label>Added sugar, grams<input name="sugar" type="number" inputmode="decimal" min="0" max="300" step="1" placeholder="Check the label: Includes ___ g Added Sugars"></label>` : ''}
+      ${grains ? `<label>Refined grain servings<input name="refined" type="number" inputmode="decimal" min="0" max="20" step="0.5" value="1"><small>1 serving = ½ cup cooked rice or pasta, or 1 slice of bread</small></label>` : ''}
+      ${drink ? `<label class="check"><input type="checkbox" name="drinks" checked> Counts as a sugary drink<small>Untick for diet or unsweetened drinks</small></label>` : ''}
+      <button class="btn primary" type="submit">Log it and save to my list</button>
+    </form>
+    ${mine.length ? `<div class="section-title">Your saved ${esc(g.toLowerCase())}</div><div class="list">${mine.map((f) => `<div class="row"><div class="text"><span class="title">${esc(f.label)}</span><span class="sub">${esc(tagOf(f))}</span></div><button class="icon-btn small" data-act="uncustom" data-id="${esc(f.id)}" aria-label="Remove ${esc(f.label)} from list">✕</button></div>`).join('')}</div>` : ''}
+    <button class="btn" data-act="close">Cancel</button>`);
+  setTimeout(() => { const i = document.querySelector('.form input[name=label]'); if (i) i.focus(); }, 50);
+}
+function saveCustom(form) {
+  const g = form.dataset.g, v = (n) => (form.elements[n] ? form.elements[n] : null);
+  const label = v('label').value.trim(); if (!label) return;
+  const num = (n, max) => { const el = v(n); const x = el ? parseFloat(el.value) : 0; return Number.isFinite(x) ? Math.max(0, Math.min(max, x)) : 0; };
+  const f = { id: 'c_' + uid(), group: g, label, serving: 'Your entry', custom: true };
+  if (g === 'Better choices') f.good = true;
+  const sugar = Math.round(num('sugar', 300)); if (sugar) f.sugar = sugar;
+  const refined = num('refined', 20); if (refined) f.refined = refined;
+  if (v('drinks') && v('drinks').checked) f.drinks = 1;
+  S.custom.push(f); save(); sheet(); logFood(f.id);
 }
 
 const VIEWS = {
@@ -243,8 +277,8 @@ const VIEWS = {
       <button class="btn" data-go="food">Log food</button></div>` +
     sessionCard(startOfDay(Date.now())) + habitsCard(),
   food: () => header('Food') + meters(totalsFor(startOfDay(Date.now()))) +
-    `<p class="small">Tap a bar to see where each limit comes from. Amounts are typical; check labels for your exact product.</p>` +
-    `<div class="section-title">Today</div>${foodLog()}` + foodPicker() + weekChart(),
+    `<p class="small">Tap a bar to see where each limit comes from. Amounts are typical; check labels.</p>` +
+    foodTabs() + (ui.foodTab === 'log' ? foodLog() + weekChart() : foodPicker(ui.foodTab)),
   workouts: workoutsView,
   learn: () => header('Learn') +
     `<p class="small">Short, trustworthy reads behind everything in this app. Each opens the original source.</p>` +
@@ -311,6 +345,15 @@ document.addEventListener('click', (e) => {
     case 'sex-switch': S.sex = S.sex === 'female' ? 'male' : 'female'; save(); render(); showSettings(); break;
     case 'settings': showSettings(); break;
     case 'log': logFood(act.dataset.f); break;
+    case 'foodtab': ui.foodTab = act.dataset.tab; render(); break;
+    case 'custom': customSheet(act.dataset.g); break;
+    case 'uncustom': { const f = getFood(id); f.hidden = true; save(); render(); customSheet(f.group); break; }
+    case 'habit-minus': {
+      const d0 = startOfDay(Date.now());
+      const mine = S.habits.filter((x) => x.h === act.dataset.h && x.t >= d0).sort((a, b) => b.t - a.t);
+      if (mine.length) { S.habits = S.habits.filter((x) => x.id !== mine[0].id); save(); render(); $('#toast').hidden = true; }
+      break;
+    }
     case 'pickday': ui.day = Number(act.dataset.d); render(); break;
     case 'done': {
       const d = Number(act.dataset.d);
@@ -348,6 +391,8 @@ document.addEventListener('click', (e) => {
     case 'close': sheet(); break;
   }
 });
+document.addEventListener('submit', (e) => { if (e.target.matches('.form')) { e.preventDefault(); saveCustom(e.target); } });
+document.addEventListener('toggle', (e) => { if (e.target.matches && e.target.matches('details.ex') && e.target.open) startFigs(); }, true);
 document.addEventListener('change', (e) => { if (e.target.dataset.act === 'restore' && e.target.files[0]) restore(e.target.files[0]); });
 window.addEventListener('hashchange', render);
 
