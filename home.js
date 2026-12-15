@@ -23,7 +23,7 @@ function dayScore(d) {
   const ses = sessionOn(d), rest = ses.type === 'rest', done = isDone(d);
   const walks = habitCount('mealwalk', d), breaks = habitCount('breaksit', d);
   const bonus = walks * 0.2 + Math.min(breaks, 4) * 0.05;
-  const move = done ? 1 : Math.min(rest ? 1 : 0.6, (rest ? 0.6 : 0) + bonus);
+  const move = done ? 1 : Math.min(rest ? 1 : 0.6, (rest ? 0.6 : 0) + bonus + (workoutFrac(d) || 0));
   const logged = ate || done || walks > 0 || breaks > 0;
   const score = !logged && !isToday ? 0.35 : ((food === null ? 0.5 : food) + move) / 2;
   return { d, isToday, ate, food, over, foodMet: food !== null && !over, move, moveMet: move >= 1, rest, done, ses, walks, logged, score };
@@ -158,52 +158,83 @@ function showTrendWhy() {
 }
 
 /* ---------- polar bear ----------
-   Abs appear in pairs as the day's score rises (up to 8); below 35% the bear has a big round belly. */
-function bearSvg(score) {
-  const fat = score < 0.35;
-  const pairs = fat ? 0 : Math.max(1, Math.min(4, Math.round(score * 4)));
-  const flex = score >= 0.85, happy = score >= 0.5;
+   Every day starts with a plain bear: no abs, no belly.
+   Abs are earned: workout progress (each ticked exercise on strength days, all or nothing on cardio days,
+   walks after meals on rest days) and better food choices.
+   Eating badly takes them away and then grows a belly: near a limit costs 2, over a limit costs 4. */
+const BEAR = { maxAbs: 8, moveAbs: 5, restWalkAbs: 3, goodAbs: 3, near: 2, over: 4, maxBelly: 6 };
+function bearState(d) {
+  const ses = sessionOn(d), t = totalsFor(d);
+  let moveAbs = 0, moveText;
+  if (ses.type === 'rest') {
+    const walks = habitCount('mealwalk', d);
+    moveAbs = Math.min(BEAR.restWalkAbs, walks);
+    moveText = walks ? `Rest day, ${walks} walk${walks > 1 ? 's' : ''} after meals` : 'Rest day: each walk after a meal adds an ab';
+  } else if (ses.type === 'strength') {
+    const items = exItems(ses), n = items.filter((k) => exChecked(d, k)).length;
+    moveAbs = Math.round((n / items.length) * BEAR.moveAbs);
+    moveText = `${ses.title}: ${n} of ${items.length} done`;
+  } else {
+    const done = isDone(d);
+    moveAbs = done ? BEAR.moveAbs : 0;
+    moveText = `${ses.title}: ${done ? 'done' : 'not done yet'}`;
+  }
+  const good = S.food.filter((e) => e.t >= d && e.t < d + DAY && (getFood(e.f) || {}).good).length;
+  const goodAbs = Math.min(BEAR.goodAbs, good);
+  const bad = LIMIT_KEYS.map((k) => ({ k, lvl: levelOf(k, t[k]) })).filter((x) => x.lvl !== 'ok');
+  const penalty = bad.reduce((a, x) => a + (x.lvl === 'over' ? BEAR.over : BEAR.near), 0);
+  const net = moveAbs + goodAbs - penalty;
+  return {
+    ses, moveAbs, moveText, moveFull: moveAbs >= (ses.type === 'rest' ? BEAR.restWalkAbs : BEAR.moveAbs), good, goodAbs, bad, penalty,
+    abs: Math.max(0, Math.min(BEAR.maxAbs, net)), belly: net < 0 ? Math.min(BEAR.maxBelly, -net) : 0
+  };
+}
+function bearSvg(abs, belly) {
+  const fat = belly > 0, flex = abs >= 7, happy = abs >= 3, worried = belly >= 3;
   const ink = '#2B2B33', fur = '#FBF8F1', shade = '#E9E2D4';
-  const bodyRx = fat ? 58 : 46;
-  let belly = '';
+  const bodyRx = fat ? 46 + belly * 2.5 : 46;
+  let tummy = '';
   if (fat) {
-    const r = 40 + (0.35 - score) * 30;
-    belly = `<g class="bear-belly"><ellipse cx="110" cy="158" rx="${r.toFixed(1)}" ry="${(r * 0.92).toFixed(1)}" fill="#fff" stroke="${ink}" stroke-width="2.5"/>
-      <ellipse cx="${(110 - r * 0.35).toFixed(1)}" cy="${(158 - r * 0.4).toFixed(1)}" rx="9" ry="5" fill="#fff" opacity="0.9" transform="rotate(-30 ${(110 - r * 0.35).toFixed(1)} ${(158 - r * 0.4).toFixed(1)})"/>
+    const r = 26 + belly * 4;
+    tummy = `<g class="bear-belly"><ellipse cx="110" cy="158" rx="${r.toFixed(1)}" ry="${(r * 0.92).toFixed(1)}" fill="#fff" stroke="${ink}" stroke-width="2.5"/>
+      <ellipse cx="${(110 - r * 0.35).toFixed(1)}" cy="${(158 - r * 0.4).toFixed(1)}" rx="${(4 + belly).toFixed(1)}" ry="${(2.5 + belly * 0.4).toFixed(1)}" fill="#F3EEE4" transform="rotate(-30 ${(110 - r * 0.35).toFixed(1)} ${(158 - r * 0.4).toFixed(1)})"/>
       <path d="M106 162q4 5 8 0" stroke="${ink}" stroke-width="2" fill="none" stroke-linecap="round"/></g>`;
   } else {
-    const rows = pairs, h = 13, gap = 3, total = rows * h + (rows - 1) * gap, y0 = 150 - total / 2;
-    let abs = '';
-    for (let i = 0; i < rows; i++) {
-      const y = y0 + i * (h + gap), w = 15 - i * 0.6;
-      abs += `<rect x="${(109 - w).toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h}" rx="5" class="ab" style="animation-delay:${i * 80}ms"/>
-        <rect x="111" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h}" rx="5" class="ab" style="animation-delay:${i * 80 + 40}ms"/>`;
+    const rows = Math.max(1, Math.ceil(abs / 2)), h = 13, gap = 3, total = rows * h + (rows - 1) * gap, y0 = 150 - total / 2;
+    let pack = '';
+    for (let i = 0; i < Math.ceil(abs / 2); i++) {
+      const y = y0 + i * (h + gap), w = 15 - i * 0.6, single = i * 2 + 1 === abs;
+      pack += single
+        ? `<rect x="${(110 - w / 2).toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h}" rx="5" class="ab" style="animation-delay:${i * 80}ms"/>`
+        : `<rect x="${(109 - w).toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h}" rx="5" class="ab" style="animation-delay:${i * 80}ms"/>
+           <rect x="111" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h}" rx="5" class="ab" style="animation-delay:${i * 80 + 40}ms"/>`;
     }
-    belly = `<ellipse cx="110" cy="150" rx="32" ry="${(total / 2 + 12).toFixed(1)}" fill="#fff"/><g class="abs">${abs}</g>`;
+    tummy = `<ellipse cx="110" cy="150" rx="32" ry="${(abs ? total / 2 + 12 : 26).toFixed(1)}" fill="#fff"/><g class="abs">${pack}</g>`;
   }
   const arms = flex
     ? `<path d="M${110 - bodyRx + 6} 128q-26 -6 -30 -32q-2 -14 10 -14q8 0 8 10q0 14 18 20" fill="${fur}" stroke="${ink}" stroke-width="2.5" stroke-linejoin="round"/>
        <path d="M${110 + bodyRx - 6} 128q26 -6 30 -32q2 -14 -10 -14q-8 0 -8 10q0 14 -18 20" fill="${fur}" stroke="${ink}" stroke-width="2.5" stroke-linejoin="round"/>
        <path d="M${110 - bodyRx - 12} 106q6 -10 14 -6" stroke="${ink}" stroke-width="2" fill="none" stroke-linecap="round"/>
        <path d="M${110 + bodyRx + 12} 106q-6 -10 -14 -6" stroke="${ink}" stroke-width="2" fill="none" stroke-linecap="round"/>`
-    : `<ellipse cx="${110 - bodyRx + 2}" cy="${fat ? 150 : 148}" rx="12" ry="24" fill="${fur}" stroke="${ink}" stroke-width="2.5" transform="rotate(${fat ? 28 : 14} ${110 - bodyRx + 2} 148)"/>
-       <ellipse cx="${110 + bodyRx - 2}" cy="${fat ? 150 : 148}" rx="12" ry="24" fill="${fur}" stroke="${ink}" stroke-width="2.5" transform="rotate(${fat ? -28 : -14} ${110 + bodyRx - 2} 148)"/>`;
+    : `<ellipse cx="${110 - bodyRx + 2}" cy="148" rx="12" ry="24" fill="${fur}" stroke="${ink}" stroke-width="2.5" transform="rotate(${fat ? 28 : 14} ${110 - bodyRx + 2} 148)"/>
+       <ellipse cx="${110 + bodyRx - 2}" cy="148" rx="12" ry="24" fill="${fur}" stroke="${ink}" stroke-width="2.5" transform="rotate(${fat ? -28 : -14} ${110 + bodyRx - 2} 148)"/>`;
   const mouth = happy
     ? `<path d="M103 92q7 8 14 0" stroke="${ink}" stroke-width="2.4" fill="${flex ? '#E46A7B' : 'none'}" stroke-linecap="round"/>`
-    : `<path d="M103 95q3.5 -3 7 0t7 0" stroke="${ink}" stroke-width="2.2" fill="none" stroke-linecap="round"/>`;
+    : worried ? `<path d="M103 95q3.5 -3 7 0t7 0" stroke="${ink}" stroke-width="2.2" fill="none" stroke-linecap="round"/>`
+      : `<path d="M105 93h10" stroke="${ink}" stroke-width="2.2" stroke-linecap="round"/>`;
   const eyes = flex
     ? `<path d="M92 72q5 -6 10 0M118 72q5 -6 10 0" stroke="${ink}" stroke-width="2.6" fill="none" stroke-linecap="round"/>`
     : `<circle cx="97" cy="71" r="4" fill="${ink}"/><circle cx="123" cy="71" r="4" fill="${ink}"/><circle cx="98.4" cy="69.6" r="1.3" fill="#fff"/><circle cx="124.4" cy="69.6" r="1.3" fill="#fff"/>`;
-  const sweat = fat ? `<path class="bear-sweat" d="M146 52q5 8 0 11q-5 -3 0 -11z" fill="#8CC8F0" stroke="${ink}" stroke-width="1.5"/>` : '';
-  const sparkle = score >= 0.99 ? `<g class="bear-spark" fill="#FFD25E" stroke="${ink}" stroke-width="1.5" stroke-linejoin="round">
+  const sweat = worried ? `<path class="bear-sweat" d="M146 52q5 8 0 11q-5 -3 0 -11z" fill="#8CC8F0" stroke="${ink}" stroke-width="1.5"/>` : '';
+  const sparkle = abs >= BEAR.maxAbs ? `<g class="bear-spark" fill="#FFD25E" stroke="${ink}" stroke-width="1.5" stroke-linejoin="round">
       <path d="M38 52l4 9 9 4-9 4-4 9-4-9-9-4 9-4z"/><path d="M178 40l3 6 6 3-6 3-3 6-3-6-6-3 6-3z"/><path d="M186 120l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/></g>` : '';
-  return `<svg viewBox="0 0 220 220" class="bear${fat ? ' is-fat' : ''}${flex ? ' is-flex' : ''}" role="img" aria-label="Polar bear ${fat ? 'with a big belly' : `with ${pairs * 2} abs`}">
+  return `<svg viewBox="0 0 220 220" class="bear${fat ? ' is-fat' : ''}${flex ? ' is-flex' : ''}" role="img" aria-label="Polar bear ${fat ? 'with a big belly' : abs ? `with ${abs} abs` : 'with a plain tummy'}">
     <ellipse cx="110" cy="206" rx="70" ry="9" fill="#D7E9F5"/>
     <g class="bear-body">
       <ellipse cx="88" cy="198" rx="17" ry="10" fill="${fur}" stroke="${ink}" stroke-width="2.5"/>
       <ellipse cx="132" cy="198" rx="17" ry="10" fill="${fur}" stroke="${ink}" stroke-width="2.5"/>
-      <ellipse cx="110" cy="152" rx="${bodyRx}" ry="${fat ? 50 : 52}" fill="${fur}" stroke="${ink}" stroke-width="2.5"/>
-      ${belly}
+      <ellipse cx="110" cy="152" rx="${bodyRx.toFixed(1)}" ry="${fat ? 50 : 52}" fill="${fur}" stroke="${ink}" stroke-width="2.5"/>
+      ${tummy}
       ${arms}
       <circle cx="82" cy="46" r="12" fill="${fur}" stroke="${ink}" stroke-width="2.5"/><circle cx="82" cy="46" r="5.5" fill="#F4C7CE"/>
       <circle cx="138" cy="46" r="12" fill="${fur}" stroke="${ink}" stroke-width="2.5"/><circle cx="138" cy="46" r="5.5" fill="#F4C7CE"/>
@@ -219,27 +250,34 @@ function bearSvg(score) {
   </svg>`;
 }
 function bearCard() {
-  const x = dayScore(startOfDay(Date.now())), pct = Math.round(x.score * 100);
-  const fat = x.score < 0.35, abs = fat ? 0 : Math.max(1, Math.min(4, Math.round(x.score * 4))) * 2;
-  const title = fat ? 'Big belly day' : abs === 8 ? 'Eight-pack! Beast mode' : `${abs}-pack`;
-  const line = fat ? 'Bear needs you. A walk or a workout gets the abs back.'
-    : abs === 8 ? "You did it all today. Bear is proud of you."
-      : abs >= 6 ? 'So close. One more push for the full eight-pack.'
-        : 'Good start. Keep going to carve more abs.';
-  const food = x.over ? ['miss', 'Over a food limit today', 'See food']
-    : x.food < 1 ? ['part', 'Getting close on a food limit', 'See food']
-      : ['met', x.ate ? 'Food on target so far' : 'No limits crossed yet', 'Log food'];
-  const move = x.done ? ['met', `${x.ses.title}: done`, 'View']
-    : x.rest ? [x.move >= 1 ? 'met' : 'part', x.walks ? `Rest day, ${x.walks} walk${x.walks > 1 ? 's' : ''} after meals` : 'Rest day: a walk after a meal helps', 'Habits']
-      : [x.move > 0 ? 'part' : 'miss', `${x.ses.title}: not done yet`, 'Start'];
-  const row = ([cls, text, btn], go) => `<div class="bear-row"><i class="mk ${cls}"></i><span>${esc(text)}</span><button class="chip" data-go="${go}">${esc(btn)}</button></div>`;
+  const b = bearState(startOfDay(Date.now()));
+  const title = b.belly ? (b.belly >= 4 ? 'Big belly day' : 'Little belly') : !b.abs ? 'No abs yet' : b.abs >= BEAR.maxAbs ? 'Eight-pack! Beast mode' : `${b.abs}-pack`;
+  const line = b.belly ? 'Bear ate too much sugar. A workout or a better choice wins the abs back.'
+    : !b.abs ? 'Every day starts fresh. Tick off exercises and pick better foods to earn abs.'
+      : b.abs >= BEAR.maxAbs ? 'Full eight-pack. Bear is proud of you.'
+        : b.abs >= 5 ? 'Looking strong. Keep going for the full eight-pack.'
+          : 'Abs are showing. Keep stacking them.';
+  const badge = b.belly ? `<div class="abs-badge bad"><b>Belly</b><span>+${b.belly}</span></div>` : `<div class="abs-badge"><b>${b.abs}</b><span>of ${BEAR.maxAbs} abs</span></div>`;
+  const row = (cls, text, pts, btn, go) => `<div class="bear-row"><i class="mk ${cls}"></i><span>${esc(text)}</span><em class="${pts.startsWith('−') ? 'neg' : ''}">${esc(pts)}</em>${btn ? `<button class="chip" data-go="${go}">${esc(btn)}</button>` : ''}</div>`;
+  const moveCls = b.moveFull ? 'met' : b.moveAbs ? 'part' : 'none';
+  const names = { sugar: 'added sugar', drinks: 'sugary drinks', refined: 'refined grains' };
   return `<section class="card bear-card">
-    <div class="bear-top"><div><div class="bear-kicker">Today's bear</div><div class="bear-title">${esc(title)}</div></div>
-      <div class="ring" style="--p:${pct}"><b>${pct}%</b></div></div>
-    <div class="bear-stage">${bearSvg(x.score)}</div>
+    <div class="bear-top"><div><div class="bear-kicker">Today's bear</div><div class="bear-title">${esc(title)}</div></div>${badge}</div>
+    <div class="bear-stage">${bearSvg(b.abs, b.belly)}</div>
     <p class="bear-line">${esc(line)}</p>
-    ${row(food, 'food')}${row(move, 'workouts')}
+    ${row(moveCls, b.moveText, `+${b.moveAbs}`, b.moveFull ? '' : b.ses.type === 'rest' ? 'Walk' : 'Go', 'workouts')}
+    ${row(b.good ? 'met' : 'none', b.good ? `${b.good} better food choice${b.good > 1 ? 's' : ''}` : 'Log a better food choice', `+${b.goodAbs}`, 'Food', 'food')}
+    ${b.bad.map((x) => row('miss', `${x.lvl === 'over' ? 'Over' : 'Near'} the ${names[x.k]} limit`, `−${x.lvl === 'over' ? BEAR.over : BEAR.near}`, '', '')).join('')}
+    <button class="bear-why" data-act="why-bear">How the bear works</button>
   </section>`;
+}
+function showBearWhy() {
+  sheet(`<h2>How the bear works</h2>
+    <p>Every day the bear starts with a plain tummy: no abs, no belly.</p>
+    <p><b>Earn abs by moving.</b> On strength days, tick each exercise as you finish it, and the cardio at the end. The more you tick, the more abs, up to ${BEAR.moveAbs}. Cardio days are all or nothing: mark the workout done for ${BEAR.moveAbs} abs. On rest days, each walk after a meal adds one, up to ${BEAR.restWalkAbs}.</p>
+    <p><b>Earn abs by eating well.</b> Each better choice you log adds one, up to ${BEAR.goodAbs}.</p>
+    <p><b>Eating badly costs abs.</b> Getting near a daily limit takes away ${BEAR.near}, going over takes away ${BEAR.over}. When the abs run out, the bear grows a belly instead.</p>
+    <button class="btn primary" data-act="close">Got it</button>`);
 }
 function showTrendDay(i) {
   const el = document.getElementById('trend-detail'), x = (trendCard.days || [])[i];
