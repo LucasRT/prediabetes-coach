@@ -3,7 +3,7 @@
    Everything is stored on this device in localStorage. Educational only, not medical advice.
    Guidance content (limits, foods, sources) lives in data.js. */
 
-const APP_VERSION = '2026-12-15.1';
+const APP_VERSION = '2026-12-15.2';
 const STORE_KEY = 'pdc.v1';
 const SCREENS = ['today', 'food', 'workouts', 'learn'];
 const DAY = 86400000;
@@ -66,27 +66,28 @@ function levelOf(k, v) {
   return 'ok';
 }
 const fmt = (k, v) => (k === 'drinks' ? String(v) : k === 'sugar' ? `${v} g` : `${v}`);
-function meter(k, v) {
+function meter(k, v, past) {
+  const when = past ? 'that day' : 'today';
   const L = LIMITS[k], lim = limitOf(k), lvl = levelOf(k, v);
   const pct = lim === 0 ? (v > 0 ? 100 : 0) : Math.min(100, (v / lim) * 100);
-  const right = lim === 0 ? (v === 0 ? 'None today' : `${v} today, aim for none`) : `${fmt(k, v)} of ${fmt(k, lim)}${L.unit === 'servings' ? ' servings' : ''}`;
+  const right = lim === 0 ? (v === 0 ? `None ${when}` : `${v} ${when}, aim for none`) : `${fmt(k, v)} of ${fmt(k, lim)}${L.unit === 'servings' ? ' servings' : ''}`;
   return `<button class="meter ${lvl}" data-act="why" data-k="${k}">
     <div class="meter-top"><span>${esc(L.label)}</span><span>${esc(right)}</span></div>
     <div class="bar"><i style="width:${pct}%"></i></div></button>`;
 }
-const meters = (t) => `<div class="meters">${meter('sugar', t.sugar)}${meter('drinks', t.drinks)}${meter('refined', t.refined)}</div>`;
+const meters = (t, past) => `<div class="meters">${meter('sugar', t.sugar, past)}${meter('drinks', t.drinks, past)}${meter('refined', t.refined, past)}</div>`;
 
-function weekChart() {
-  const d0 = startOfDay(Date.now()), lim = limitOf('sugar');
+function weekChart(endDay) {
+  const d0 = endDay || startOfDay(Date.now()), lim = limitOf('sugar');
   const days = [];
-  for (let i = 6; i >= 0; i--) { const d = d0 - i * DAY; days.push({ d, v: totalsFor(d).sugar }); }
+  for (let i = 6; i >= 0; i--) { const d = addDays(d0, -i); days.push({ d, v: totalsFor(d).sugar }); }
   const max = Math.max(lim * 1.5, ...days.map((x) => x.v));
   const bars = days.map((x) => {
     const lvl = levelOf('sugar', x.v);
     return `<div class="wk-col"><div class="wk-bar ${lvl}" style="height:${Math.round((x.v / max) * 100)}px" title="${x.v} g"></div>
       <span>${new Date(x.d).toLocaleDateString([], { weekday: 'narrow' })}</span></div>`;
   }).join('');
-  return `<div class="card"><h2>Added sugar, last 7 days</h2>
+  return `<div class="card"><h2>Added sugar, ${d0 === startOfDay(Date.now()) ? 'last 7 days' : `7 days to ${esc(shortDate(d0))}`}</h2>
     <div class="wk"><div class="wk-line" style="bottom:${22 + Math.round((lim / max) * 100)}px"></div>${bars}</div>
     <p class="small">Dashed line: your daily limit of ${lim} g.</p></div>`;
 }
@@ -134,13 +135,24 @@ function showWhy(k) {
 
 
 /* ---------- workouts and habits ---------- */
-const ui = { day: null, foodTab: 'Sweets' };
+const ui = { day: null, foodDay: null, foodTab: 'Sweets', cal: { workouts: { open: false, at: null }, food: { open: false, at: null } } };
+/* Calendar-safe day math (a plain 24h step drifts across daylight saving changes). */
+const addDays = (t, n) => { const d = new Date(t); d.setDate(d.getDate() + n); d.setHours(0, 0, 0, 0); return d.getTime(); };
+const weekStartOf = (t) => addDays(t, -new Date(t).getDay());
+const monthStartOf = (t) => { const d = new Date(t); return new Date(d.getFullYear(), d.getMonth(), 1).getTime(); };
+const shortDate = (t) => new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' });
+/* The plan starts on the first day the app was used (or the first workout logged, if earlier).
+   Weeks follow the calendar (Sunday to Saturday), the same weeks the calendar shows. */
+function planStartDay() {
+  const c = [S.planStart, S.created && startOfDay(S.created), ...S.workouts.map((w) => w.d)].filter(Boolean);
+  return c.length ? Math.min(...c) : startOfDay(Date.now());
+}
 function planWeek() {
-  if (!S.planStart) return 1;
-  return Math.floor((startOfDay(Date.now()) - S.planStart) / (7 * DAY)) + 1;
+  const weeks = Math.round((weekStartOf(Date.now()) - weekStartOf(planStartDay())) / (7 * DAY));
+  return Math.max(0, weeks) + 1;
 }
 const phaseOf = (w) => PHASES.find((p) => w >= p.from && w <= p.to) || PHASES[PHASES.length - 1];
-const weekStart = () => { const d0 = startOfDay(Date.now()); return d0 - new Date(d0).getDay() * DAY; };
+const weekStart = () => weekStartOf(Date.now());
 const sessionOn = (dayStart) => SESSIONS[WEEK[new Date(dayStart).getDay()]];
 const sessionKeyOn = (dayStart) => WEEK[new Date(dayStart).getDay()];
 const isDone = (dayStart) => S.workouts.some((w) => w.d === dayStart);
@@ -166,7 +178,7 @@ function sessionCard(dayStart, label) {
   const key = sessionKeyOn(dayStart), ses = SESSIONS[key], ph = phaseOf(planWeek());
   const d0 = startOfDay(Date.now());
   const isToday = dayStart === d0, done = isDone(dayStart);
-  const dayName = label || (isToday ? 'Today' : new Date(dayStart).toLocaleDateString([], { weekday: 'long' }));
+  const dayName = label || (isToday ? 'Today' : new Date(dayStart).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }));
   let body = '';
   if (ses.type === 'strength') {
     body = `<p class="small">Warm up 5 minutes on a bike or treadmill. Rest 60–90 seconds between sets.</p><div class="exlist">` +
@@ -184,16 +196,52 @@ function sessionCard(dayStart, label) {
     : `<button class="btn primary" data-act="done" data-d="${dayStart}">Mark ${isToday ? "today's" : 'this'} workout done</button>`;
   return `<div class="card"><span class="pill">${esc(dayName)}</span><h2>${esc(ses.title)}</h2>${body}${btn}</div>`;
 }
-function weekStrip(sel) {
-  const ws = weekStart(), d0 = startOfDay(Date.now());
-  const short = { A: 'A', B: 'B', C: 'C', cardio: 'Cardio', long: 'Long', rest: 'Rest' };
-  let out = '<div class="strip">';
-  for (let i = 0; i < 7; i++) {
-    const d = ws + i * DAY, key = sessionKeyOn(d);
-    const cls = [d === sel ? 'sel' : '', d === d0 ? 'today' : '', isDone(d) ? 'done' : ''].filter(Boolean).join(' ');
-    out += `<button class="${cls}" data-act="pickday" data-d="${d}"><span>${new Date(d).toLocaleDateString([], { weekday: 'narrow' })}</span><b>${isDone(d) ? '✓' : short[key]}</b></button>`;
+/* A calendar shared by Workouts and Food. Folded, it shows one week; open, a whole month.
+   cell(d) returns { cls, mark } for each day. */
+function calendar(kind, sel, cell, summary) {
+  const c = ui.cal[kind], d0 = startOfDay(Date.now());
+  const at = c.at || sel;
+  let first, days, title;
+  if (c.open) {
+    const m0 = monthStartOf(at), m1 = monthStartOf(addDays(m0, 40));
+    first = weekStartOf(m0);
+    days = Math.round((weekStartOf(addDays(m1, -1)) - first) / DAY) + 7;
+    title = new Date(m0).toLocaleDateString([], { month: 'long', year: 'numeric' });
+  } else {
+    first = weekStartOf(at); days = 7;
+    title = `${shortDate(first)} – ${shortDate(addDays(first, 6))}`;
   }
-  return out + '</div>';
+  const month = new Date(monthStartOf(at)).getMonth();
+  let grid = '';
+  for (let i = 0; i < 7; i++) grid += `<span class="cal-dow">${new Date(addDays(first, i)).toLocaleDateString([], { weekday: 'narrow' })}</span>`;
+  for (let i = 0; i < days; i++) {
+    const d = addDays(first, i), x = cell(d);
+    const cls = ['cal-day', x.cls, d === sel ? 'sel' : '', d === d0 ? 'today' : '', c.open && new Date(d).getMonth() !== month ? 'out' : ''].filter(Boolean).join(' ');
+    grid += `<button class="${cls}" data-act="calpick" data-k="${kind}" data-d="${d}" ${x.off ? 'disabled' : ''}><span>${new Date(d).getDate()}</span><b>${x.mark || ''}</b></button>`;
+  }
+  const back = sel !== d0 ? `<button class="cal-link" data-act="caltoday" data-k="${kind}">Back to today</button>` : '';
+  return `<div class="card cal">
+    <div class="cal-head"><button class="cal-nav" data-act="calmove" data-k="${kind}" data-n="-1" aria-label="Earlier">‹</button>
+      <b>${esc(title)}</b>
+      <button class="cal-nav" data-act="calmove" data-k="${kind}" data-n="1" aria-label="Later">›</button>
+      <button class="cal-toggle" data-act="caltoggle" data-k="${kind}">${c.open ? 'Week' : 'Month'}</button></div>
+    <div class="cal-grid">${grid}</div>
+    <div class="cal-foot"><span>${summary ? esc(summary(first, addDays(first, days))) : ''}</span>${back}</div></div>`;
+}
+function workoutCal(sel) {
+  const d0 = startOfDay(Date.now());
+  const short = { A: 'A', B: 'B', C: 'C', cardio: 'Cardio', long: 'Long', rest: 'Rest' };
+  return calendar('workouts', sel, (d) => {
+    const key = sessionKeyOn(d), done = isDone(d);
+    const missed = !done && d < d0 && key !== 'rest' && d >= planStartDay();
+    return { cls: done ? 'done' : missed ? 'missed' : '', mark: done ? '✓' : short[key] };
+  }, (a, b) => {
+    const n = S.workouts.filter((w) => w.d >= a && w.d < b).length;
+    let m = 0;
+    for (const w of S.workouts) if (w.d >= a && w.d < b) m += (SESSIONS[w.s] || {}).cardio || 0;
+    for (const x of S.habits) if (x.t >= a && x.t < b && x.h === 'mealwalk') m += 10;
+    return `${n} workout${n === 1 ? '' : 's'} done · ${m} active min`;
+  });
 }
 function habitsCard() {
   const d0 = startOfDay(Date.now());
@@ -207,10 +255,10 @@ function habitsCard() {
 function workoutsView() {
   if (!S.planStart) { S.planStart = startOfDay(Date.now()); save(); }
   const w = planWeek(), ph = phaseOf(w), d0 = startOfDay(Date.now());
-  const sel = ui.day && ui.day >= weekStart() ? ui.day : d0;
+  const sel = ui.day || d0;
   return header('Workouts') +
-    `<div class="card"><span class="pill">Week ${w} · ${esc(ph.name)}</span><p>${esc(ph.effort)}</p>${minutesMeter()}</div>` +
-    weekStrip(sel) + sessionCard(sel) + habitsCard() +
+    `<div class="card"><span class="pill">Week ${w} · ${esc(ph.name)}</span><p>${esc(ph.effort)}</p><p class="small">Plan started ${esc(new Date(planStartDay()).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }))}. A new week starts each Sunday.</p>${minutesMeter()}</div>` +
+    workoutCal(sel) + sessionCard(sel) + habitsCard() +
     `<div class="card"><h2>About this plan</h2><p>Three full-body strength days that never fall back to back, cardio on the days between, and never more than two days in a row off. That adds up to the 150 minutes a week the American Diabetes Association recommends, plus the 2 to 3 strength sessions both it and the American College of Sports Medicine advise. Weights start light and build over the first 5 weeks.</p>
       <p>New to the gym, or have joint, heart or other health issues? Check with your doctor first, and ask a trainer to check your form.</p>
       ${sourceLinks(['adaTargets', 'acsm', 'acsmSummary', 'pag'])}</div>`;
@@ -222,10 +270,32 @@ function header(title) {
     <button class="icon-btn" data-act="settings" aria-label="Settings">${GEAR}</button></div>`;
 }
 
-function foodLog() {
-  const d0 = startOfDay(Date.now());
-  const items = S.food.filter((e) => e.t >= d0 && getFood(e.f)).sort((a, b) => b.t - a.t);
-  if (!items.length) return '<p class="small">Nothing logged today. Tap a food below each time you have it.</p>';
+/* Worst limit level for a day, or '' when nothing was logged. */
+function foodLevel(d) {
+  if (!S.food.some((e) => e.t >= d && e.t < addDays(d, 1) && getFood(e.f))) return '';
+  const t = totalsFor(d), rank = { ok: 0, near: 1, over: 2 };
+  return ['sugar', 'drinks', 'refined'].map((k) => levelOf(k, t[k])).reduce((a, b) => (rank[b] > rank[a] ? b : a), 'ok');
+}
+function foodCal(sel) {
+  const d0 = startOfDay(Date.now()), dot = { ok: '●', near: '●', over: '●' };
+  return calendar('food', sel, (d) => {
+    const lvl = d <= d0 ? foodLevel(d) : '';
+    return { cls: lvl ? 'f-' + lvl : '', mark: lvl ? dot[lvl] : '', off: d > d0 };
+  }, (a, b) => {
+    let logged = 0, ok = 0;
+    for (let d = a; d < b && d <= d0; d = addDays(d, 1)) { const l = foodLevel(d); if (l) { logged++; if (l === 'ok') ok++; } }
+    return logged ? `${ok} of ${logged} logged days within all limits` : 'No days logged here yet';
+  });
+}
+function foodDayView() {
+  const d0 = startOfDay(Date.now()), sel = ui.foodDay || d0;
+  const head = sel === d0 ? '' : `<div class="card"><span class="pill">${esc(new Date(sel).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }))}</span>${meters(totalsFor(sel), true)}</div>`;
+  return foodCal(sel) + head + foodLog(sel) + weekChart(sel);
+}
+function foodLog(day) {
+  const d0 = day || startOfDay(Date.now()), isToday = d0 === startOfDay(Date.now());
+  const items = S.food.filter((e) => e.t >= d0 && e.t < addDays(d0, 1) && getFood(e.f)).sort((a, b) => b.t - a.t);
+  if (!items.length) return `<p class="small">${isToday ? 'Nothing logged today. Tap a food below each time you have it.' : 'Nothing was logged on this day.'}</p>`;
   return `<div class="list">${items.map((e) => {
     const f = getFood(e.f);
     const bits = [f.sugar ? `${f.sugar} g sugar` : '', f.refined ? `${f.refined} refined` : '', f.drinks ? 'sugary drink' : '', f.good ? 'better choice' : ''].filter(Boolean).join(' · ');
@@ -237,7 +307,7 @@ const tagOf = (f) => [f.sugar ? `${f.sugar} g sugar` : '', f.refined ? `${f.refi
 function foodTabs() {
   const d0 = startOfDay(Date.now());
   const n = S.food.filter((e) => e.t >= d0 && getFood(e.f)).length;
-  const tabs = [...GROUPS.map((g) => [g, g === 'Better choices' ? 'Better' : g]), ['log', `Today${n ? ` (${n})` : ''}`]];
+  const tabs = [...GROUPS.map((g) => [g, g === 'Better choices' ? 'Better' : g]), ['log', `History${n ? ` (${n})` : ''}`]];
   return `<div class="seg">${tabs.map(([k, label]) => `<button data-act="foodtab" data-tab="${esc(k)}" aria-pressed="${ui.foodTab === k}">${esc(label)}</button>`).join('')}</div>`;
 }
 function foodPicker(g) {
@@ -276,7 +346,7 @@ const VIEWS = {
   today: () => header('Today') + trendCard() + bearCard(),
   food: () => header('Food') + meters(totalsFor(startOfDay(Date.now()))) +
     `<p class="small">Tap a bar to see where each limit comes from. Amounts are typical; check labels.</p>` +
-    foodTabs() + (ui.foodTab === 'log' ? foodLog() + weekChart() : foodPicker(ui.foodTab)),
+    foodTabs() + (ui.foodTab === 'log' ? foodDayView() : foodPicker(ui.foodTab)),
   workouts: workoutsView,
   learn: () => header('Learn') +
     `<p class="small">Short, trustworthy reads behind everything in this app. Each opens the original source.</p>` +
@@ -364,7 +434,19 @@ document.addEventListener('click', (e) => {
       if (mine.length) { S.habits = S.habits.filter((x) => x.id !== mine[0].id); save(); render(); $('#toast').hidden = true; }
       break;
     }
-    case 'pickday': ui.day = Number(act.dataset.d); render(); break;
+    case 'calpick': {
+      const d = Number(act.dataset.d), k = act.dataset.k;
+      if (k === 'food') ui.foodDay = d; else ui.day = d;
+      ui.cal[k].at = d; render(); break;
+    }
+    case 'caltoday': { const k = act.dataset.k; if (k === 'food') ui.foodDay = null; else ui.day = null; ui.cal[k].at = null; render(); break; }
+    case 'caltoggle': { const c = ui.cal[act.dataset.k]; c.open = !c.open; render(); break; }
+    case 'calmove': {
+      const k = act.dataset.k, c = ui.cal[k], n = Number(act.dataset.n);
+      const at = c.at || (k === 'food' ? ui.foodDay : ui.day) || startOfDay(Date.now());
+      if (c.open) { const m = new Date(monthStartOf(at)); m.setMonth(m.getMonth() + n); c.at = m.getTime(); } else c.at = addDays(at, 7 * n);
+      render(); break;
+    }
     case 'done': {
       const d = Number(act.dataset.d);
       if (!S.planStart) S.planStart = startOfDay(Date.now());
