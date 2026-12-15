@@ -3,7 +3,7 @@
    Everything is stored on this device in localStorage. Educational only, not medical advice.
    Guidance content (limits, foods, sources) lives in data.js. */
 
-const APP_VERSION = '2026-12-08.9';
+const APP_VERSION = '2026-12-15.1';
 const STORE_KEY = 'pdc.v1';
 const SCREENS = ['today', 'food', 'workouts', 'learn'];
 const DAY = 86400000;
@@ -210,7 +210,7 @@ function workoutsView() {
   const sel = ui.day && ui.day >= weekStart() ? ui.day : d0;
   return header('Workouts') +
     `<div class="card"><span class="pill">Week ${w} · ${esc(ph.name)}</span><p>${esc(ph.effort)}</p>${minutesMeter()}</div>` +
-    weekStrip(sel) + sessionCard(sel) +
+    weekStrip(sel) + sessionCard(sel) + habitsCard() +
     `<div class="card"><h2>About this plan</h2><p>Three full-body strength days that never fall back to back, cardio on the days between, and never more than two days in a row off. That adds up to the 150 minutes a week the American Diabetes Association recommends, plus the 2 to 3 strength sessions both it and the American College of Sports Medicine advise. Weights start light and build over the first 5 weeks.</p>
       <p>New to the gym, or have joint, heart or other health issues? Check with your doctor first, and ask a trainer to check your form.</p>
       ${sourceLinks(['adaTargets', 'acsm', 'acsmSummary', 'pag'])}</div>`;
@@ -273,10 +273,7 @@ function saveCustom(form) {
 }
 
 const VIEWS = {
-  today: () => header('Today') +
-    `<div class="card"><h2>Food limits today</h2>${meters(totalsFor(startOfDay(Date.now())))}
-      <button class="btn" data-go="food">Log food</button></div>` +
-    sessionCard(startOfDay(Date.now())) + habitsCard(),
+  today: () => header('Today') + trendCard() + bearCard(),
   food: () => header('Food') + meters(totalsFor(startOfDay(Date.now()))) +
     `<p class="small">Tap a bar to see where each limit comes from. Amounts are typical; check labels.</p>` +
     foodTabs() + (ui.foodTab === 'log' ? foodLog() + weekChart() : foodPicker(ui.foodTab)),
@@ -311,6 +308,7 @@ function showSettings() {
   sheet(`<h2>Settings</h2>
     <p>Added sugar limit: <b>${limitOf('sugar')} g a day</b>, the American Heart Association's limit for ${S.sex === 'female' ? 'women' : 'men'}.</p>
     <button class="btn" data-act="sex-switch">Use the ${S.sex === 'female' ? "men's (36 g)" : "women's (25 g)"} limit instead</button>
+    <label class="a1c">Your last A1C result, optional<span><input type="number" inputmode="decimal" min="4" max="14" step="0.1" placeholder="e.g. 6.0" value="${S.a1c || ''}" data-act="a1c"> %</span><small>Shows a rough estimate on the Today trend. Not a medical reading.</small></label>
     <p>Your data is stored only on this phone. Save a backup file now and then so you don't lose it.</p>
     <button class="btn" data-act="backup">Save a backup file</button>
     <label class="btn" style="display:flex;align-items:center;justify-content:center">Restore from a backup<input type="file" accept="application/json,.json" data-act="restore" hidden></label>
@@ -391,6 +389,8 @@ document.addEventListener('click', (e) => {
       sheet(`<h2>150 minutes a week</h2><p>The American Diabetes Association recommends at least 150 minutes a week of moderate activity for people with prediabetes, along with losing 5–7% of body weight if you're overweight. Spread it over at least 3 days, with no more than 2 days in a row off. Workouts and 10-minute walks after meals both count here.</p>${sourceLinks(['adaPrevent', 'adaTargets', 'pag'])}<button class="btn primary" data-act="close">Done</button>`);
       break;
     case 'why': showWhy(act.dataset.k); break;
+    case 'trendday': showTrendDay(Number(act.dataset.i)); break;
+    case 'why-trend': showTrendWhy(); break;
     case 'undo': case 'remove':
       S.food = S.food.filter((x) => x.id !== id); save(); render();
       if (act.dataset.act === 'undo') { $('#toast').hidden = true; } else toast('Removed');
@@ -406,7 +406,13 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('submit', (e) => { if (e.target.matches('.form')) { e.preventDefault(); saveCustom(e.target); } });
 document.addEventListener('toggle', (e) => { if (e.target.matches && e.target.matches('details.ex') && e.target.open) startFigs(); }, true);
-document.addEventListener('change', (e) => { if (e.target.dataset.act === 'restore' && e.target.files[0]) restore(e.target.files[0]); });
+document.addEventListener('change', (e) => {
+  if (e.target.dataset.act === 'restore' && e.target.files[0]) restore(e.target.files[0]);
+  if (e.target.dataset.act === 'a1c') {
+    const v = parseFloat(e.target.value);
+    S.a1c = Number.isFinite(v) && v >= 4 && v <= 14 ? Math.round(v * 10) / 10 : null; save(); render();
+  }
+});
 window.addEventListener('hashchange', render);
 
 render();
