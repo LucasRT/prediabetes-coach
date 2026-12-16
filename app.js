@@ -3,14 +3,14 @@
    Everything is stored on this device in localStorage. Educational only, not medical advice.
    Guidance content (limits, foods, sources) lives in data.js. */
 
-const APP_VERSION = '2026-12-15.2';
+const APP_VERSION = '2026-12-15.3';
 const STORE_KEY = 'pdc.v1';
 const SCREENS = ['today', 'food', 'workouts', 'learn'];
 const DAY = 86400000;
 const WARN_AT = 0.8;
 
 /* ---------- state ---------- */
-function fresh() { return { version: 1, created: Date.now(), acceptedNotice: false, sex: null, planStart: null, food: [], custom: [], workouts: [], habits: [] }; }
+function fresh() { return { version: 1, created: Date.now(), acceptedNotice: false, sex: null, planStart: null, food: [], custom: [], workouts: [], habits: [], ex: [] }; }
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE_KEY));
@@ -156,6 +156,33 @@ const weekStart = () => weekStartOf(Date.now());
 const sessionOn = (dayStart) => SESSIONS[WEEK[new Date(dayStart).getDay()]];
 const sessionKeyOn = (dayStart) => WEEK[new Date(dayStart).getDay()];
 const isDone = (dayStart) => S.workouts.some((w) => w.d === dayStart);
+/* Strength days are a checklist: each exercise plus the cardio finisher. Cardio days are all or nothing. */
+const exItems = (ses) => (ses.type === 'strength' ? [...ses.exercises, 'finisher'] : []);
+const exChecked = (d, k) => isDone(d) || S.ex.some((x) => x.d === d && x.k === k);
+function workoutFrac(d) {
+  const ses = sessionOn(d);
+  if (ses.type === 'rest') return null;
+  if (isDone(d)) return 1;
+  const items = exItems(ses);
+  return items.length ? items.filter((k) => exChecked(d, k)).length / items.length : 0;
+}
+function markDone(d) {
+  if (!S.planStart) S.planStart = startOfDay(Date.now());
+  S.workouts = S.workouts.filter((x) => x.d !== d); S.workouts.push({ d, s: sessionKeyOn(d), t: Date.now() });
+  S.ex = S.ex.filter((x) => x.d !== d);
+}
+function toggleEx(d, k) {
+  const ses = sessionOn(d), items = exItems(ses);
+  if (isDone(d)) { // unticking one item of a finished workout: keep the others ticked
+    S.workouts = S.workouts.filter((x) => x.d !== d);
+    S.ex = S.ex.filter((x) => x.d !== d).concat(items.filter((i) => i !== k).map((i) => ({ d, k: i })));
+  } else if (S.ex.some((x) => x.d === d && x.k === k)) S.ex = S.ex.filter((x) => !(x.d === d && x.k === k));
+  else S.ex.push({ d, k });
+  const all = items.every((i) => S.ex.some((x) => x.d === d && x.k === i));
+  if (all && !isDone(d)) markDone(d);
+  save(); render();
+  if (all) toast('Every exercise done. Workout complete!');
+}
 const habitCount = (h, dayStart) => S.habits.filter((x) => x.h === h && x.t >= dayStart && x.t < dayStart + DAY).length;
 function weekMinutes() {
   const ws = weekStart();
@@ -178,19 +205,23 @@ function sessionCard(dayStart, label) {
   const key = sessionKeyOn(dayStart), ses = SESSIONS[key], ph = phaseOf(planWeek());
   const d0 = startOfDay(Date.now());
   const isToday = dayStart === d0, done = isDone(dayStart);
+  const canMark = ses.type !== 'rest' && dayStart <= d0;
   const dayName = label || (isToday ? 'Today' : new Date(dayStart).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }));
   let body = '';
   if (ses.type === 'strength') {
     body = `<p class="small">Warm up 5 minutes on a bike or treadmill. Rest 60–90 seconds between sets.</p><div class="exlist">` +
       ses.exercises.map((k) => {
         const ex = EXERCISES[k];
-        return `<details class="ex"><summary><span class="ex-name">${esc(ex.name)}<small>▶ Watch how</small></span><b>${esc(setsReps(ex, ph))}</b><i class="chev" aria-hidden="true">›</i></summary>
+        const tick = canMark ? `<button class="excheck${exChecked(dayStart, k) ? ' on' : ''}" data-act="excheck" data-d="${dayStart}" data-k="${k}" aria-pressed="${exChecked(dayStart, k)}" aria-label="Done: ${esc(ex.name)}">✓</button>` : '';
+        return `<details class="ex"><summary>${tick}<span class="ex-name">${esc(ex.name)}<small>▶ Watch how</small></span><b>${esc(setsReps(ex, ph))}</b><i class="chev" aria-hidden="true">›</i></summary>
           ${figSvg(k)}<p class="cue">${esc((FIGS[k] || {}).cue || '')}</p><p>${esc(ex.how)}</p>${ex.url ? `<a href="${esc(ex.url)}" target="_blank" rel="noopener">Photos and step-by-step guide (American Council on Exercise) ↗</a>` : ''}</details>`;
-      }).join('') + `</div><p class="small">Finish with ${ses.cardio} minutes of moderate cardio.</p>`;
+      }).join('') + `</div>` + (canMark
+      ? `<div class="ex-fin"><button class="excheck${exChecked(dayStart, 'finisher') ? ' on' : ''}" data-act="excheck" data-d="${dayStart}" data-k="finisher" aria-pressed="${exChecked(dayStart, 'finisher')}" aria-label="Done: cardio finisher">✓</button><span>Finish with ${ses.cardio} minutes of moderate cardio</span></div>
+        <p class="small">Tick each one as you finish it. Every tick adds abs to today's bear.</p>`
+      : `<p class="small">Finish with ${ses.cardio} minutes of moderate cardio.</p>`);
   } else {
     body = (ses.type === 'cardio' ? `${figSvg('treadmill')}<p class="cue">${esc(FIGS.treadmill.cue)}</p>` : '') + `<p>${esc(ses.how)}</p>`;
   }
-  const canMark = ses.type !== 'rest' && dayStart <= d0;
   const btn = !canMark ? '' : done
     ? `<button class="btn done" data-act="undone" data-d="${dayStart}">Done ✓ · tap to undo</button>`
     : `<button class="btn primary" data-act="done" data-d="${dayStart}">Mark ${isToday ? "today's" : 'this'} workout done</button>`;
@@ -449,12 +480,13 @@ document.addEventListener('click', (e) => {
     }
     case 'done': {
       const d = Number(act.dataset.d);
-      if (!S.planStart) S.planStart = startOfDay(Date.now());
-      S.workouts = S.workouts.filter((x) => x.d !== d); S.workouts.push({ d, s: sessionKeyOn(d), t: Date.now() }); save(); render();
+      markDone(d); save(); render();
       toast(weekMinutes() >= WEEKLY_MINUTES ? `Workout done. You've hit ${WEEKLY_MINUTES} minutes this week!` : 'Workout done. Nice work.');
       break;
     }
-    case 'undone': S.workouts = S.workouts.filter((x) => x.d !== Number(act.dataset.d)); save(); render(); break;
+    case 'undone': { const d = Number(act.dataset.d); S.workouts = S.workouts.filter((x) => x.d !== d); S.ex = S.ex.filter((x) => x.d !== d); save(); render(); break; }
+    case 'excheck': e.preventDefault(); toggleEx(Number(act.dataset.d), act.dataset.k); break;
+    case 'why-bear': showBearWhy(); break;
     case 'habit': {
       S.habits.push({ id: uid(), t: Date.now(), h: act.dataset.h }); save(); render();
       const h = HABITS.find((x) => x.id === act.dataset.h);

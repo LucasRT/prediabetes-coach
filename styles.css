@@ -262,3 +262,15 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .tr-lbl { gap: 7px; }
 .tr-lbl span { height: 11px; line-height: 11px; }
 .tr-tag.below { transform: translate(-100%, 60%); }
+.abs-badge { min-width: 72px; height: 64px; border-radius: 18px; background: var(--accent-soft); color: var(--accent); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 10px; }
+.abs-badge b { font-size: 26px; line-height: 1; font-variant-numeric: tabular-nums; }
+.abs-badge span { font-size: 11px; font-weight: 600; }
+.abs-badge.bad { background: var(--warn-soft); color: var(--warn); }
+.abs-badge.bad b { font-size: 16px; }
+.bear-row em { font-style: normal; font-weight: 700; font-size: 14px; color: var(--accent); font-variant-numeric: tabular-nums; }
+.bear-row em.neg { color: var(--over); }
+.bear-card .mk.none { border: 1.5px dashed #B9B6AF; }
+.bear-why { align-self: center; border: none; background: none; color: var(--muted); font-size: 13px; text-decoration: underline; padding: 4px 0 0; }
+.excheck { flex: none; width: 30px; height: 30px; border-radius: 50%; border: 2px solid #CFCBC4; background: var(--card); color: transparent; font-size: 15px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+.excheck.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.ex-fin { display: flex; align-items: center; gap: 10px; padding: 12px 0 4px; font-size: 15px; font-weight: 500; }
