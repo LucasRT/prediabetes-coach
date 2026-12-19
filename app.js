@@ -10,7 +10,7 @@ const DAY = 86400000;
 const WARN_AT = 0.8;
 
 /* ---------- state ---------- */
-function fresh() { return { version: 1, created: Date.now(), acceptedNotice: false, sex: null, planStart: null, food: [], custom: [], workouts: [], habits: [], ex: [] }; }
+function fresh() { return { version: 1, created: Date.now(), acceptedNotice: false, sex: null, planStart: null, food: [], custom: [], workouts: [], habits: [], ex: [], lifts: [] }; }
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE_KEY));
@@ -170,14 +170,49 @@ function markDone(d) {
   if (!S.planStart) S.planStart = startOfDay(Date.now());
   S.workouts = S.workouts.filter((x) => x.d !== d); S.workouts.push({ d, s: sessionKeyOn(d), t: Date.now() });
   S.ex = S.ex.filter((x) => x.d !== d);
+  for (const k of sessionOn(d).exercises || []) keepWeight(d, k);
+}
+/* Weights, per exercise and day: S.lifts holds { d, k, w } in pounds. A day with no entry shows
+   the last weight used before it, and finishing the exercise without changing it saves that same
+   weight (marked auto, so unticking takes it back off). */
+const liftOn = (d, k) => S.lifts.find((x) => x.d === d && x.k === k);
+function lastLift(d, k) {
+  let best = null;
+  for (const x of S.lifts) if (x.k === k && x.d < d && (!best || x.d > best.d)) best = x;
+  return best;
+}
+function keepWeight(d, k) {
+  if (!(EXERCISES[k] || {}).load || liftOn(d, k)) return;
+  const prev = lastLift(d, k);
+  if (prev) S.lifts.push({ d, k, w: prev.w, auto: true });
+}
+const dropAutoWeights = (d, k) => { S.lifts = S.lifts.filter((x) => !(x.auto && x.d === d && (!k || x.k === k))); };
+function setWeight(d, k, w) {
+  S.lifts = S.lifts.filter((x) => !(x.d === d && x.k === k));
+  if (Number.isFinite(w) && w > 0) S.lifts.push({ d, k, w: Math.min(2000, Math.round(w * 2) / 2) });
+  save(); render();
+}
+const lbs = (w) => (Number.isInteger(w) ? String(w) : w.toFixed(1));
+const LOAD_UNIT = { each: 'lb each', one: 'lb', stack: 'lb' };
+function weightRow(d, k, canEdit) {
+  const ex = EXERCISES[k]; if (!ex.load) return '';
+  const own = liftOn(d, k), prev = lastLift(d, k), w = own ? own.w : prev ? prev.w : null;
+  const unit = LOAD_UNIT[ex.load];
+  const note = prev ? `Last time ${lbs(prev.w)} ${unit} · ${shortDate(prev.d)}` : 'First time: start light';
+  if (!canEdit) return `<div class="wt"><span class="wt-note">${esc(prev ? note : 'No weight logged yet')}</span></div>`;
+  return `<div class="wt"><button class="wt-step" data-act="wt" data-d="${d}" data-k="${k}" data-n="-5" aria-label="5 pounds less: ${esc(ex.name)}" ${w ? '' : 'disabled'}>−</button>
+    <label class="wt-val${own && !own.auto ? ' set' : ''}"><input type="number" inputmode="decimal" min="0" step="0.5" placeholder="—" value="${w ? lbs(w) : ''}" data-act="wtset" data-d="${d}" data-k="${k}" aria-label="Weight for ${esc(ex.name)}"><span>${unit}</span></label>
+    <button class="wt-step" data-act="wt" data-d="${d}" data-k="${k}" data-n="5" aria-label="5 pounds more: ${esc(ex.name)}">+</button>
+    <span class="wt-note">${esc(note)}</span></div>`;
 }
 function toggleEx(d, k) {
   const ses = sessionOn(d), items = exItems(ses);
   if (isDone(d)) { // unticking one item of a finished workout: keep the others ticked
     S.workouts = S.workouts.filter((x) => x.d !== d);
     S.ex = S.ex.filter((x) => x.d !== d).concat(items.filter((i) => i !== k).map((i) => ({ d, k: i })));
-  } else if (S.ex.some((x) => x.d === d && x.k === k)) S.ex = S.ex.filter((x) => !(x.d === d && x.k === k));
-  else S.ex.push({ d, k });
+    dropAutoWeights(d, k);
+  } else if (S.ex.some((x) => x.d === d && x.k === k)) { S.ex = S.ex.filter((x) => !(x.d === d && x.k === k)); dropAutoWeights(d, k); }
+  else { S.ex.push({ d, k }); keepWeight(d, k); }
   const all = items.every((i) => S.ex.some((x) => x.d === d && x.k === i));
   if (all && !isDone(d)) markDone(d);
   save(); render();
@@ -213,11 +248,11 @@ function sessionCard(dayStart, label) {
       ses.exercises.map((k) => {
         const ex = EXERCISES[k];
         const tick = canMark ? `<button class="excheck${exChecked(dayStart, k) ? ' on' : ''}" data-act="excheck" data-d="${dayStart}" data-k="${k}" aria-pressed="${exChecked(dayStart, k)}" aria-label="Done: ${esc(ex.name)}">✓</button>` : '';
-        return `<details class="ex"><summary>${tick}<span class="ex-name">${esc(ex.name)}<small>▶ Watch how</small></span><b>${esc(setsReps(ex, ph))}</b><i class="chev" aria-hidden="true">›</i></summary>
-          ${figSvg(k)}<p class="cue">${esc((FIGS[k] || {}).cue || '')}</p><p>${esc(ex.how)}</p>${ex.url ? `<a href="${esc(ex.url)}" target="_blank" rel="noopener">Photos and step-by-step guide (American Council on Exercise) ↗</a>` : ''}</details>`;
+        return `<div class="ex-item"><details class="ex"><summary>${tick}<span class="ex-name">${esc(ex.name)}<small>▶ Watch how</small></span><b>${esc(setsReps(ex, ph))}</b><i class="chev" aria-hidden="true">›</i></summary>
+          ${figSvg(k)}<p class="cue">${esc((FIGS[k] || {}).cue || '')}</p><p>${esc(ex.how)}</p>${ex.url ? `<a href="${esc(ex.url)}" target="_blank" rel="noopener">Photos and step-by-step guide (American Council on Exercise) ↗</a>` : ''}</details>${weightRow(dayStart, k, canMark)}</div>`;
       }).join('') + `</div>` + (canMark
       ? `<div class="ex-fin"><button class="excheck${exChecked(dayStart, 'finisher') ? ' on' : ''}" data-act="excheck" data-d="${dayStart}" data-k="finisher" aria-pressed="${exChecked(dayStart, 'finisher')}" aria-label="Done: cardio finisher">✓</button><span>Finish with ${ses.cardio} minutes of moderate cardio</span></div>
-        <p class="small">Tick each one as you finish it. Every tick adds abs to today's bear.</p>`
+        <p class="small">Tick each one as you finish it. Every tick adds abs to today's bear. Weights start at what you used last time, so only change them when you go up or down.</p>`
       : `<p class="small">Finish with ${ses.cardio} minutes of moderate cardio.</p>`);
   } else {
     body = (ses.type === 'cardio' ? `${figSvg('treadmill')}<p class="cue">${esc(FIGS.treadmill.cue)}</p>` : '') + `<p>${esc(ses.how)}</p>`;
@@ -544,8 +579,13 @@ document.addEventListener('click', (e) => {
       toast(weekMinutes() >= WEEKLY_MINUTES ? `Workout done. You've hit ${WEEKLY_MINUTES} minutes this week!` : 'Workout done. Nice work.');
       break;
     }
-    case 'undone': { const d = Number(act.dataset.d); S.workouts = S.workouts.filter((x) => x.d !== d); S.ex = S.ex.filter((x) => x.d !== d); save(); render(); break; }
+    case 'undone': { const d = Number(act.dataset.d); S.workouts = S.workouts.filter((x) => x.d !== d); S.ex = S.ex.filter((x) => x.d !== d); dropAutoWeights(d); save(); render(); break; }
     case 'excheck': e.preventDefault(); toggleEx(Number(act.dataset.d), act.dataset.k); break;
+    case 'wt': {
+      const d = Number(act.dataset.d), k = act.dataset.k, own = liftOn(d, k), prev = lastLift(d, k);
+      const w = own ? own.w : prev ? prev.w : 0;
+      setWeight(d, k, Math.max(0, w + Number(act.dataset.n))); break;
+    }
     case 'why-bear': showBearWhy(); break;
     case 'habit': {
       S.habits.push({ id: uid(), t: Date.now(), h: act.dataset.h }); save(); render();
@@ -582,6 +622,7 @@ document.addEventListener('submit', (e) => { if (e.target.matches('.form')) { e.
 document.addEventListener('toggle', (e) => { if (e.target.matches && e.target.matches('details.ex') && e.target.open) startFigs(); }, true);
 document.addEventListener('change', (e) => {
   if (e.target.dataset.act === 'restore' && e.target.files[0]) restore(e.target.files[0]);
+  if (e.target.dataset.act === 'wtset') setWeight(Number(e.target.dataset.d), e.target.dataset.k, parseFloat(e.target.value));
   if (e.target.dataset.act === 'a1c') {
     const v = parseFloat(e.target.value);
     S.a1c = Number.isFinite(v) && v >= 4 && v <= 14 ? Math.round(v * 10) / 10 : null; save(); render();
