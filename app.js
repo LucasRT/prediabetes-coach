@@ -3,7 +3,7 @@
    Everything is stored on this device in localStorage. Educational only, not medical advice.
    Guidance content (limits, foods, sources) lives in data.js. */
 
-const APP_VERSION = '2026-12-19.3';
+const APP_VERSION = '2026-12-19.4';
 const STORE_KEY = 'pdc.v1';
 const SCREENS = ['today', 'food', 'workouts', 'learn'];
 const DAY = 86400000;
@@ -47,12 +47,14 @@ const sourceLinks = (keys) => `<div class="sources"><div class="sources-h">Sourc
 }).join('')}</div>`;
 
 /* ---------- food math ---------- */
+/* An entry's added sugar: the grams typed when it was logged (e.s), else the food's typical amount. */
+const sugarOf = (e, f) => (e.s != null ? e.s : f.sugar || 0);
 function totalsFor(dayStart) {
   const t = { sugar: 0, drinks: 0, refined: 0, good: 0 };
   for (const e of S.food) {
     if (e.t < dayStart || e.t >= dayStart + DAY) continue;
     const f = getFood(e.f); if (!f) continue;
-    t.sugar += f.sugar || 0; t.drinks += f.drinks || 0; t.refined += f.refined || 0; if (f.good) t.good += 1;
+    t.sugar += sugarOf(e, f); t.drinks += f.drinks || 0; t.refined += f.refined || 0; if (f.good) t.good += 1;
   }
   return t;
 }
@@ -95,11 +97,12 @@ function weekChart(endDay) {
 }
 
 /* ---------- logging and alerts ---------- */
-function logFood(id) {
+function logFood(id, grams) {
   const f = getFood(id); if (!f) return;
   const d0 = startOfDay(Date.now());
   const before = totalsFor(d0);
   const entry = { id: uid(), t: Date.now(), f: id };
+  if (grams != null && grams !== (f.sugar || 0)) entry.s = grams;
   S.food.push(entry); save();
   const after = totalsFor(d0);
   render();
@@ -113,7 +116,7 @@ function logFood(id) {
   }
   if (hit) return showAlert(f, hit.k, hit.lvl, after);
   if (f.good) return toast(`Logged ${f.label.toLowerCase()}. Good choice.`, { act: 'undo', id: entry.id, label: 'Undo' });
-  const meal = (f.sugar || 0) > MEAL_SUGAR ? ` That's over the ~${MEAL_SUGAR} g per meal guideline.` : '';
+  const meal = sugarOf(entry, f) > MEAL_SUGAR ? ` That's over the ~${MEAL_SUGAR} g per meal guideline.` : '';
   toast(`Logged ${f.label.toLowerCase()}.${meal}`, { act: 'undo', id: entry.id, label: 'Undo' });
 }
 function showAlert(f, k, lvl, t) {
@@ -366,7 +369,8 @@ function foodLog(day) {
   if (!items.length) return `<p class="small">${isToday ? 'Nothing logged today. Search for a food under Log food each time you have it.' : 'Nothing was logged on this day.'}</p>`;
   return `<div class="list">${items.map((e) => {
     const f = getFood(e.f);
-    const bits = [f.sugar ? `${f.sugar} g sugar` : '', f.refined ? `${carbPct(f.refined)}% carb limit` : '', f.drinks ? 'sugary drink' : '', f.good ? 'better choice' : ''].filter(Boolean).join(' · ');
+    const g = sugarOf(e, f);
+    const bits = [g ? `${g} g sugar${e.s != null ? ' (edited)' : ''}` : '', f.refined ? `${carbPct(f.refined)}% carb limit` : '', f.drinks ? 'sugary drink' : '', f.good ? 'better choice' : ''].filter(Boolean).join(' · ');
     return `<div class="row"><div class="text"><span class="title">${esc(f.label)}</span><span class="sub">${esc(timeLabel(e.t))} · ${esc(bits)}</span></div>
       <button class="icon-btn small" data-act="remove" data-id="${esc(e.id)}" aria-label="Remove ${esc(f.label)}">✕</button></div>`;
   }).join('')}</div>`;
@@ -440,7 +444,36 @@ function foodSearch() {
     <input id="food-q" type="search" placeholder="Search foods, e.g. rice, soda, 饺子" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Search foods" aria-controls="food-results" value="${esc(ui.q)}">
     <div id="food-results" class="results" role="listbox">${foodResults(ui.q)}</div>
   </div>
-  <p class="small">${FOODS.length} foods. Tap one to log it. Enter logs the top match.</p>`;
+  <p class="small">${FOODS.length} foods. Tap one to check its sugar and log it.</p>`;
+}
+/* After picking a food: show its added sugar, which can be changed before logging.
+   Starts at the grams you used last time for this food, else the typical amount. */
+function lastGrams(id) {
+  for (let i = S.food.length - 1; i >= 0; i--) if (S.food[i].f === id) return S.food[i].s;
+  return undefined;
+}
+function pickSheet(id) {
+  const f = getFood(id); if (!f) return;
+  const typical = f.sugar || 0, last = lastGrams(id), g = last != null ? last : typical;
+  const other = [f.refined ? `${carbPct(f.refined)}% of daily carb limit` : '', f.drinks ? 'Counts as a sugary drink' : '', f.good ? 'Better choice' : ''].filter(Boolean).join(' · ');
+  sheet(`<h2>${esc(f.label)}</h2>
+    <p class="small">${esc(f.serving)}${other ? ` · ${esc(other)}` : ''}</p>
+    <form class="pickform" data-f="${esc(f.id)}">
+      <div class="grams-label">Added sugar</div>
+      <div class="grams">
+        <button type="button" class="wt-step" data-act="grams" data-n="-5" aria-label="5 grams less">−</button>
+        <label class="grams-val"><input name="g" type="number" inputmode="numeric" min="0" max="300" step="1" value="${g}" aria-label="Added sugar in grams"> g</label>
+        <button type="button" class="wt-step" data-act="grams" data-n="5" aria-label="5 grams more">+</button>
+      </div>
+      <p class="grams-note" data-typical="${typical}">${gramsNote(g, typical)}</p>
+      <button class="btn primary" type="submit">Log it</button>
+    </form>
+    <button class="btn" data-act="close">Cancel</button>`);
+}
+const gramsNote = (g, typical) => (g === typical ? `Typical amount. Change it if your label says otherwise.` : `Typical is ${typical} g. Yours: ${g} g.`);
+function pickGrams(form) {
+  const x = parseFloat(form.elements.g.value);
+  return Number.isFinite(x) ? Math.max(0, Math.min(300, Math.round(x))) : 0;
 }
 function customSheet(name) {
   const mine = S.custom.filter((f) => !f.hidden);
@@ -552,7 +585,12 @@ document.addEventListener('click', (e) => {
     case 'sex': S.sex = act.dataset.v; S.acceptedNotice = true; save(); sheet(); render(); break;
     case 'sex-switch': S.sex = S.sex === 'female' ? 'male' : 'female'; save(); render(); showSettings(); break;
     case 'settings': showSettings(); break;
-    case 'log': ui.q = ''; logFood(act.dataset.f); break;
+    case 'log': pickSheet(act.dataset.f); break;
+    case 'grams': {
+      const form = act.closest('form'), i = form.elements.g;
+      i.value = Math.max(0, Math.min(300, pickGrams(form) + Number(act.dataset.n)));
+      i.dispatchEvent(new Event('input', { bubbles: true })); break;
+    }
     case 'foodtab': ui.foodTab = act.dataset.tab; render(); break;
     case 'custom': customSheet(act.dataset.name); break;
     case 'uncustom': { const f = getFood(id); f.hidden = true; save(); render(); customSheet(); break; }
@@ -620,7 +658,10 @@ document.addEventListener('click', (e) => {
     case 'close': sheet(); break;
   }
 });
-document.addEventListener('submit', (e) => { if (e.target.matches('.form')) { e.preventDefault(); saveCustom(e.target); } });
+document.addEventListener('submit', (e) => {
+  if (e.target.matches('.form')) { e.preventDefault(); saveCustom(e.target); }
+  if (e.target.matches('.pickform')) { e.preventDefault(); const g = pickGrams(e.target); ui.q = ''; sheet(); logFood(e.target.dataset.f, g); }
+});
 document.addEventListener('toggle', (e) => { if (e.target.matches && e.target.matches('details.ex') && e.target.open) startFigs(); }, true);
 document.addEventListener('change', (e) => {
   if (e.target.dataset.act === 'restore' && e.target.files[0]) restore(e.target.files[0]);
@@ -632,6 +673,10 @@ document.addEventListener('change', (e) => {
 });
 /* Live search: only the results list is redrawn, so the keyboard stays open while typing. */
 document.addEventListener('input', (e) => {
+  if (e.target.name === 'g' && e.target.form && e.target.form.matches('.pickform')) {
+    const n = e.target.form.querySelector('.grams-note');
+    n.textContent = gramsNote(pickGrams(e.target.form), Number(n.dataset.typical)); return;
+  }
   if (e.target.id !== 'food-q') return;
   ui.q = e.target.value; $('#food-results').innerHTML = foodResults(ui.q);
 });
