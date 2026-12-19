@@ -233,20 +233,28 @@ function bearSvg(abs, belly) {
     <g class="bear-body">
       <ellipse cx="88" cy="198" rx="17" ry="10" fill="${fur}" stroke="${ink}" stroke-width="2.5"/>
       <ellipse cx="132" cy="198" rx="17" ry="10" fill="${fur}" stroke="${ink}" stroke-width="2.5"/>
-      <ellipse cx="110" cy="152" rx="${bodyRx.toFixed(1)}" ry="${fat ? 50 : 52}" fill="${fur}" stroke="${ink}" stroke-width="2.5"/>
-      ${tummy}
+      <g class="bear-squish">
+        <ellipse cx="110" cy="152" rx="${bodyRx.toFixed(1)}" ry="${fat ? 50 : 52}" fill="${fur}" stroke="${ink}" stroke-width="2.5"/>
+        <g class="bear-tummy">${tummy}</g>
+      </g>
       ${arms}
+      <g class="bear-head">
       <circle cx="82" cy="46" r="12" fill="${fur}" stroke="${ink}" stroke-width="2.5"/><circle cx="82" cy="46" r="5.5" fill="#F4C7CE"/>
       <circle cx="138" cy="46" r="12" fill="${fur}" stroke="${ink}" stroke-width="2.5"/><circle cx="138" cy="46" r="5.5" fill="#F4C7CE"/>
       <ellipse cx="110" cy="76" rx="38" ry="34" fill="${fur}" stroke="${ink}" stroke-width="2.5"/>
       <ellipse cx="110" cy="88" rx="17" ry="13" fill="${shade}"/>
-      ${eyes}
+      <g class="face-day">${eyes}</g>
+      <path class="face-rub" d="M91 73q6 -7 12 0M117 73q6 -7 12 0" stroke="${ink}" stroke-width="2.6" fill="none" stroke-linecap="round"/>
       <ellipse cx="110" cy="83" rx="6.5" ry="4.5" fill="${ink}"/>
-      ${mouth}
-      ${happy ? '<ellipse cx="86" cy="86" rx="6" ry="3.5" fill="#F7B5C0" opacity="0.8"/><ellipse cx="134" cy="86" rx="6" ry="3.5" fill="#F7B5C0" opacity="0.8"/>' : ''}
-      ${sweat}
+      <g class="face-day">${mouth}</g>
+      <path class="face-rub" d="M101 91q9 13 18 0z" fill="#E46A7B" stroke="${ink}" stroke-width="2.2" stroke-linejoin="round"/>
+      <g class="${happy ? '' : 'face-rub'}"><ellipse cx="86" cy="86" rx="6" ry="3.5" fill="#F7B5C0" opacity="0.8"/><ellipse cx="134" cy="86" rx="6" ry="3.5" fill="#F7B5C0" opacity="0.8"/></g>
+      <g class="face-day">${sweat}</g>
+      </g>
     </g>
     ${sparkle}
+    <g class="bear-fx"></g>
+    <ellipse class="bear-hit" cx="110" cy="150" rx="${(bodyRx + 6).toFixed(1)}" ry="56" fill="transparent"/>
   </svg>`;
 }
 function bearCard() {
@@ -264,6 +272,7 @@ function bearCard() {
   return `<section class="card bear-card">
     <div class="bear-top"><div><div class="bear-kicker">Today's bear</div><div class="bear-title">${esc(title)}</div></div>${badge}</div>
     <div class="bear-stage">${bearSvg(b.abs, b.belly)}</div>
+    ${localStorage.getItem('pdc-bear-rubbed') ? '' : '<div class="bear-hint">Psst, rub the bear\'s tummy</div>'}
     <p class="bear-line">${esc(line)}</p>
     ${row(moveCls, b.moveText, `+${b.moveAbs}`, b.moveFull ? '' : b.ses.type === 'rest' ? 'Walk' : 'Go', 'workouts')}
     ${row(b.good ? 'met' : 'none', b.good ? `${b.good} better food choice${b.good > 1 ? 's' : ''}` : 'Log a better food choice', `+${b.goodAbs}`, 'Food', 'food')}
@@ -285,3 +294,105 @@ function showTrendDay(i) {
   el.innerHTML = trendDetail(x);
   document.querySelectorAll('.tr-col').forEach((b) => b.classList.toggle('sel', Number(b.dataset.i) === i));
 }
+
+/* ---------- belly rub ----------
+   Press, drag or rub the bear's tummy. The tummy follows the finger like jelly and springs back with a wobble.
+   Rub long enough and the bear giggles: eyes squeeze shut, cheeks blush and little hearts float up. */
+const RUB = { k: 240, damp: 8.5, reach: 16, tickleAt: 90 };
+const rub = { svg: null, x: 0, y: 0, vx: 0, vy: 0, p: 0, vp: 0, tx: 0, ty: 0, tp: 0, drag: null, tickle: 0, heartAt: 0, raf: 0, last: 0, calmTimer: 0 };
+function rubStep(now) {
+  const svg = rub.svg;
+  if (!svg || !svg.isConnected) { rub.svg = null; rub.raf = 0; return; }
+  const dt = Math.min(0.033, (now - (rub.last || now)) / 1000) || 0.016;
+  rub.last = now;
+  for (const [v, t, vel] of [['x', 'tx', 'vx'], ['y', 'ty', 'vy'], ['p', 'tp', 'vp']]) {
+    rub[vel] += (-RUB.k * (rub[v] - rub[t]) - RUB.damp * rub[vel]) * dt;
+    rub[v] += rub[vel] * dt;
+  }
+  rub.tickle = Math.max(0, rub.tickle - (rub.drag ? 25 : 120) * dt);
+  const { x, y, p } = rub;
+  // The body stays planted at the feet and leans and squashes; the white tummy patch slides further, like a water balloon.
+  const sx = 1 + p * 0.06 + Math.abs(x) * 0.002, sy = 1 - p * 0.07 + y * 0.002;
+  svg.querySelector('.bear-squish').setAttribute('transform', `translate(110 200) skewX(${(x * 0.9).toFixed(2)}) scale(${sx.toFixed(4)} ${sy.toFixed(4)}) translate(-110 -200) translate(${(x * 0.25).toFixed(2)} ${(y * 0.15).toFixed(2)})`);
+  svg.querySelector('.bear-tummy').setAttribute('transform', `translate(${(x * 0.45).toFixed(2)} ${(y * 0.4 + p * 2).toFixed(2)})`);
+  const head = svg.querySelector('.bear-head');
+  head.setAttribute('transform', `translate(${(-x * 0.12).toFixed(2)} ${(p * 3 - y * 0.08).toFixed(2)})`);
+  const resting = !rub.drag && [x, y, p, rub.vx, rub.vy, rub.vp].every((n) => Math.abs(n) < 0.02);
+  if (resting) {
+    svg.querySelector('.bear-squish').removeAttribute('transform');
+    svg.querySelector('.bear-tummy').removeAttribute('transform');
+    head.removeAttribute('transform');
+    rub.raf = 0; rub.last = 0;
+    return;
+  }
+  rub.raf = requestAnimationFrame(rubStep);
+}
+function rubKick() { if (!rub.raf) { rub.last = 0; rub.raf = requestAnimationFrame(rubStep); } }
+function rubPoint(e) {
+  const r = rub.svg.getBoundingClientRect(), s = 220 / r.width;
+  return { x: (e.clientX - r.left) * s, y: (e.clientY - r.top) * s };
+}
+function rubHeart() {
+  const fx = rub.svg.querySelector('.bear-fx');
+  const h = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  const x = 110 + (Math.random() - 0.5) * 70, y = 120 + Math.random() * 30;
+  h.setAttribute('d', `M${x} ${y}c-3-5-11-4-11 2c0 5 6 8 11 13c5-5 11-8 11-13c0-6-8-7-11-2z`);
+  h.setAttribute('class', 'bear-heart');
+  h.style.setProperty('--dx', `${((Math.random() - 0.5) * 30).toFixed(1)}px`);
+  fx.appendChild(h);
+  setTimeout(() => h.remove(), 1300);
+}
+function rubTickled(on) {
+  rub.svg.classList.toggle('is-tickled', on);
+  if (on && !localStorage.getItem('pdc-bear-rubbed')) {
+    localStorage.setItem('pdc-bear-rubbed', '1');
+    const hint = rub.svg.closest('.bear-card')?.querySelector('.bear-hint');
+    if (hint) { hint.classList.add('gone'); setTimeout(() => hint.remove(), 450); }
+  }
+}
+document.addEventListener('pointerdown', (e) => {
+  const hit = e.target.closest && e.target.closest('.bear-hit');
+  if (!hit) return;
+  e.preventDefault();
+  if (rub.svg !== hit.ownerSVGElement) { rub.x = rub.y = rub.p = rub.vx = rub.vy = rub.vp = rub.tickle = 0; }
+  rub.svg = hit.ownerSVGElement;
+  const pt = rubPoint(e);
+  rub.drag = { id: e.pointerId, x0: pt.x, y0: pt.y, lx: pt.x, ly: pt.y };
+  rub.tp = 1; rub.tx = rub.ty = 0;
+  clearTimeout(rub.calmTimer);
+  try { rub.svg.setPointerCapture(e.pointerId); } catch (_) { /* older Safari */ }
+  if (navigator.vibrate) navigator.vibrate(8);
+  rubKick();
+});
+document.addEventListener('pointermove', (e) => {
+  const d = rub.drag;
+  if (!d || e.pointerId !== d.id || !rub.svg) return;
+  const pt = rubPoint(e), dx = pt.x - d.x0, dy = pt.y - d.y0, dist = Math.hypot(dx, dy);
+  // Rubber band: the further you pull, the harder it resists.
+  const pull = dist ? (RUB.reach * Math.tanh(dist / (RUB.reach * 1.6))) / dist : 0;
+  rub.tx = dx * pull; rub.ty = dy * pull;
+  rub.tickle = Math.min(RUB.tickleAt * 2, rub.tickle + Math.hypot(pt.x - d.lx, pt.y - d.ly));
+  d.lx = pt.x; d.ly = pt.y;
+  if (rub.tickle >= RUB.tickleAt) {
+    if (!rub.svg.classList.contains('is-tickled')) { rubTickled(true); if (navigator.vibrate) navigator.vibrate([10, 40, 10]); }
+    const now = performance.now();
+    if (now - rub.heartAt > 280) { rub.heartAt = now; rubHeart(); }
+  }
+  rubKick();
+});
+function rubEnd(e) {
+  const d = rub.drag;
+  if (!d || e.pointerId !== d.id) return;
+  rub.drag = null;
+  rub.tx = rub.ty = rub.tp = 0;
+  rub.vp -= 6; // a little boing on release
+  if (rub.svg) {
+    const svg = rub.svg;
+    rub.calmTimer = setTimeout(() => { if (rub.svg === svg) rubTickled(false); }, 1100);
+  }
+  rubKick();
+}
+document.addEventListener('pointerup', rubEnd);
+document.addEventListener('pointercancel', rubEnd);
+// iOS Safari ignores touch-action on SVG shapes, so stop the page scrolling while a finger is on the tummy.
+document.addEventListener('touchstart', (e) => { if (e.target.closest && e.target.closest('.bear-hit')) e.preventDefault(); }, { passive: false });
