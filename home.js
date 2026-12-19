@@ -3,13 +3,13 @@
    Uses state and helpers from app.js (S, totalsFor, levelOf, sessionOn, isDone, habitCount ...),
    which are all defined by the time these functions are called. */
 
-const LIMIT_KEYS = ['sugar', 'refined']; // the limits the app tracks (used by app.js too)
+const LIMIT_KEYS = ['carbs']; // the limits the app tracks (used by app.js too)
 const TREND_DAYS = 14;   // days shown in the chart
 const HISTORY_DAYS = 90; // days the outlook line is built from
 const PROJECT_DAYS = 7;  // days projected forward
 
 /* ---------- daily score ----------
-   Food: each of the three limits scores 1 if under, 0.75 if near, 0 if over.
+   Food: each limit (now just carbs) scores 1 if under, 0.75 if near, 0 if over.
    Movement: the day's workout done = 1. Without it, walks after meals and sitting breaks give partial credit.
    On rest days the plan asks only for light movement, so it starts at 0.6.
    A past day with nothing logged scores 0.35: unknown, so it nudges the outlook up a little. */
@@ -19,7 +19,7 @@ function dayScore(d) {
   const t = totalsFor(d);
   const lv = LIMIT_KEYS.map((k) => levelOf(k, t[k]));
   const over = lv.includes('over');
-  const food = (ate || isToday) ? lv.reduce((a, l) => a + (l === 'ok' ? 1 : l === 'near' ? 0.75 : 0), 0) / 3 : null;
+  const food = (ate || isToday) ? lv.reduce((a, l) => a + (l === 'ok' ? 1 : l === 'near' ? 0.75 : 0), 0) / lv.length : null;
   const ses = sessionOn(d), rest = ses.type === 'rest', done = isDone(d);
   const walks = habitCount('mealwalk', d), breaks = habitCount('breaksit', d);
   const bonus = walks * 0.2 + Math.min(breaks, 4) * 0.05;
@@ -161,7 +161,7 @@ function showTrendWhy() {
    Every day starts with a plain bear: no abs, no belly.
    Abs are earned: workout progress (each ticked exercise on strength days, all or nothing on cardio days,
    walks after meals on rest days) and better food choices.
-   Eating badly takes them away and then grows a belly: near a limit costs 2, over a limit costs 4. */
+   Eating badly takes them away and then grows a belly: near the carb limit costs 2, over it costs 4. */
 const BEAR = { maxAbs: 8, moveAbs: 5, restWalkAbs: 3, goodAbs: 3, near: 2, over: 4, maxBelly: 6 };
 function bearState(d) {
   const ses = sessionOn(d), t = totalsFor(d);
@@ -260,7 +260,7 @@ function bearSvg(abs, belly) {
 function bearCard() {
   const b = bearState(startOfDay(Date.now()));
   const title = b.belly ? (b.belly >= 4 ? 'Big belly day' : 'Little belly') : !b.abs ? 'No abs yet' : b.abs >= BEAR.maxAbs ? 'Eight-pack! Beast mode' : `${b.abs}-pack`;
-  const line = b.belly ? 'Bear ate too much sugar. A workout or a better choice wins the abs back.'
+  const line = b.belly ? 'Bear ate too many carbs. A workout or a better choice wins the abs back.'
     : !b.abs ? 'Every day starts fresh. Tick off exercises and pick better foods to earn abs.'
       : b.abs >= BEAR.maxAbs ? 'Full eight-pack. Bear is proud of you.'
         : b.abs >= 5 ? 'Looking strong. Keep going for the full eight-pack.'
@@ -268,7 +268,7 @@ function bearCard() {
   const badge = b.belly ? `<div class="abs-badge bad"><b>Belly</b><span>+${b.belly}</span></div>` : `<div class="abs-badge"><b>${b.abs}</b><span>of ${BEAR.maxAbs} abs</span></div>`;
   const row = (cls, text, pts, btn, go) => `<div class="bear-row"><i class="mk ${cls}"></i><span>${esc(text)}</span><em class="${pts.startsWith('−') ? 'neg' : ''}">${esc(pts)}</em>${btn ? `<button class="chip" data-go="${go}">${esc(btn)}</button>` : ''}</div>`;
   const moveCls = b.moveFull ? 'met' : b.moveAbs ? 'part' : 'none';
-  const names = { sugar: 'added sugar', refined: 'refined carbs' };
+  const names = { carbs: 'carb' };
   return `<section class="card bear-card">
     <div class="bear-top"><div><div class="bear-kicker">Today's bear</div><div class="bear-title">${esc(title)}</div></div>${badge}</div>
     <div class="bear-stage">${bearSvg(b.abs, b.belly)}</div>
