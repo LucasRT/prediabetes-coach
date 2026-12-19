@@ -30,9 +30,9 @@ const LIMITS = {
     sources: ['dgaHarvard', 'cdcDrink']
   },
   refined: {
-    label: 'Refined grains', unit: 'servings',
+    label: 'Refined carbs', unit: '%',
     amount: () => 2,
-    why: () => 'The Dietary Guidelines say to limit refined grains like white rice and white bread and choose whole grains instead, but give no exact number. This app uses 2 servings a day (1 cup of cooked white rice) as its target. A Harvard analysis found each daily large bowl of white rice was linked to about 10% higher type 2 diabetes risk.',
+    why: () => 'The Dietary Guidelines say to limit refined grains like white rice and white bread and choose whole grains instead, but give no exact number. This app sets a daily limit of about 1 cup of cooked white rice, pasta or noodles, or 2 slices of white bread, and shows each food as a share of it: 1 slice of white bread is 50%, a bagel is 200%. A Harvard analysis found each daily large bowl of white rice was linked to about 10% higher type 2 diabetes risk.',
     sources: ['dgaHarvard', 'rice']
   }
 };
