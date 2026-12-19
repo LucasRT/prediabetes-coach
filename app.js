@@ -3,7 +3,7 @@
    Everything is stored on this device in localStorage. Educational only, not medical advice.
    Guidance content (limits, foods, sources) lives in data.js. */
 
-const APP_VERSION = '2026-12-19.1';
+const APP_VERSION = '2026-12-19.2';
 const STORE_KEY = 'pdc.v1';
 const SCREENS = ['today', 'food', 'workouts', 'learn'];
 const DAY = 86400000;
@@ -135,7 +135,7 @@ function showWhy(k) {
 
 
 /* ---------- workouts and habits ---------- */
-const ui = { day: null, foodDay: null, foodTab: 'Sweets', cal: { workouts: { open: false, at: null }, food: { open: false, at: null } } };
+const ui = { day: null, foodDay: null, foodTab: 'add', q: '', cal: { workouts: { open: false, at: null }, food: { open: false, at: null } } };
 /* Calendar-safe day math (a plain 24h step drifts across daylight saving changes). */
 const addDays = (t, n) => { const d = new Date(t); d.setDate(d.getDate() + n); d.setHours(0, 0, 0, 0); return d.getTime(); };
 const weekStartOf = (t) => addDays(t, -new Date(t).getDay());
@@ -361,7 +361,7 @@ function foodDayView() {
 function foodLog(day) {
   const d0 = day || startOfDay(Date.now()), isToday = d0 === startOfDay(Date.now());
   const items = S.food.filter((e) => e.t >= d0 && e.t < addDays(d0, 1) && getFood(e.f)).sort((a, b) => b.t - a.t);
-  if (!items.length) return `<p class="small">${isToday ? 'Nothing logged today. Tap a food below each time you have it.' : 'Nothing was logged on this day.'}</p>`;
+  if (!items.length) return `<p class="small">${isToday ? 'Nothing logged today. Search for a food under Log food each time you have it.' : 'Nothing was logged on this day.'}</p>`;
   return `<div class="list">${items.map((e) => {
     const f = getFood(e.f);
     const bits = [f.sugar ? `${f.sugar} g sugar` : '', f.refined ? `${f.refined} refined` : '', f.drinks ? 'sugary drink' : '', f.good ? 'better choice' : ''].filter(Boolean).join(' · ');
@@ -373,46 +373,106 @@ const tagOf = (f) => [f.sugar ? `${f.sugar} g sugar` : '', f.refined ? `${f.refi
 function foodTabs() {
   const d0 = startOfDay(Date.now());
   const n = S.food.filter((e) => e.t >= d0 && getFood(e.f)).length;
-  const tabs = [...GROUPS.map((g) => [g, g === 'Better choices' ? 'Better' : g]), ['log', `History${n ? ` (${n})` : ''}`]];
+  const tabs = [['add', 'Log food'], ['log', `History${n ? ` (${n})` : ''}`]];
   return `<div class="seg">${tabs.map(([k, label]) => `<button data-act="foodtab" data-tab="${esc(k)}" aria-pressed="${ui.foodTab === k}">${esc(label)}</button>`).join('')}</div>`;
 }
-function foodPicker(g) {
-  const items = [...FOODS.filter((f) => f.group === g), ...S.custom.filter((f) => f.group === g && !f.hidden)];
-  return `<div class="tiles">${items.map((f) => `<button class="tile${f.good ? ' good' : ''}" data-act="log" data-f="${esc(f.id)}"><span class="t">${esc(f.label)}</span><span class="s">${esc(f.serving)}</span><span class="g">${esc(tagOf(f))}</span></button>`).join('')}
-    <button class="tile add" data-act="custom" data-g="${esc(g)}"><span class="t">+ Add your own</span><span class="s">Enter a name and amount</span></button></div>`;
+
+/* ---------- food search ---------- */
+const norm = (t) => String(t || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}%]+/gu, ' ').trim();
+const allFoods = () => [...FOODS, ...S.custom.filter((f) => !f.hidden)];
+/* How often each food was logged in the last 60 days, so your usual foods rise to the top. */
+function useCounts() {
+  const since = Date.now() - 60 * DAY, n = {};
+  for (const e of S.food) if (e.t >= since) n[e.f] = (n[e.f] || 0) + 1;
+  return n;
 }
-function customSheet(g) {
-  const sugar = g !== 'Better choices', grains = g === 'Grains', drink = g === 'Drinks';
-  const mine = S.custom.filter((f) => f.group === g && !f.hidden);
-  sheet(`<h2>Add your own ${esc(g === 'Better choices' ? 'better choice' : g.toLowerCase().replace(/s$/, ''))}</h2>
-    <form class="form" data-g="${esc(g)}">
-      <label>Name<input name="label" required maxlength="40" placeholder="${esc({ Sweets: 'e.g. Brownie', Drinks: 'e.g. Iced mocha', Grains: 'e.g. Fried rice', 'Better choices': 'e.g. Lentil soup' }[g])}"></label>
-      ${sugar ? `<label>Added sugar, grams<input name="sugar" type="number" inputmode="decimal" min="0" max="300" step="1" placeholder="Check the label: Includes ___ g Added Sugars"></label>` : ''}
-      ${grains ? `<label>Refined grain servings<input name="refined" type="number" inputmode="decimal" min="0" max="20" step="0.5" value="1"><small>1 serving = ½ cup cooked rice or pasta, or 1 slice of bread</small></label>` : ''}
-      ${drink ? `<label class="check"><input type="checkbox" name="drinks" checked> Counts as a sugary drink<small>Untick for diet or unsweetened drinks</small></label>` : ''}
-      <button class="btn primary" type="submit">Log it and save to my list</button>
+/* Every word typed must appear in the name or the search words. An exact name ranks first, then
+   names with a word starting with what you typed, then anywhere, then matches on search words only.
+   Ties go to foods you log most, then to shorter (plainer) names. */
+function searchFoods(q, limit = 30) {
+  const nq = norm(q), words = nq.split(' ').filter(Boolean), uses = useCounts();
+  if (!words.length) return [];
+  const out = [];
+  for (const f of allFoods()) {
+    const name = norm(f.label), extra = norm(f.k);
+    if (!words.every((w) => name.includes(w) || extra.includes(w))) continue;
+    let rank;
+    if (name === nq) rank = 0;
+    else if ((' ' + name).includes(' ' + words[0])) rank = 1;
+    else if (name.includes(words[0])) rank = 2;
+    else rank = 3;
+    const alias = rank === 3 && f.k ? f.k.split(' ').find((a) => words.some((w) => norm(a).includes(w))) : null;
+    out.push({ f, rank, alias, uses: uses[f.id] || 0 });
+  }
+  out.sort((a, b) => a.rank - b.rank || b.uses - a.uses || a.f.label.length - b.f.label.length);
+  return out.slice(0, limit);
+}
+/* With nothing typed: your most-logged foods, topped up with common ones. */
+const STARTERS = ['whiterice', 'soda', 'coffeedrink', 'milkchoc', 'whitebread', 'noodles', 'eggs', 'chicken', 'veg', 'fruit', 'water', 'cookie'];
+function usualFoods() {
+  const uses = useCounts();
+  const mine = Object.keys(uses).filter((id) => getFood(id) && !getFood(id).hidden).sort((a, b) => uses[b] - uses[a]).slice(0, 8);
+  const ids = [...mine, ...STARTERS.filter((id) => !mine.includes(id))].slice(0, 10);
+  return ids.map((id) => ({ f: getFood(id) }));
+}
+function resultRow({ f, alias }) {
+  const tag = tagOf(f) || 'No limits counted';
+  const cls = f.good ? 'good' : (f.sugar || f.drinks || f.refined) ? 'warn' : '';
+  return `<button class="result" role="option" data-act="log" data-f="${esc(f.id)}">
+    <span class="r-main"><span class="r-name">${esc(f.label)}${alias ? ` <span class="r-alias">${esc(alias)}</span>` : ''}</span><span class="r-serv">${esc(f.serving)}${f.custom ? ' · yours' : ''}</span></span>
+    <span class="r-tag ${cls}">${esc(tag)}</span></button>`;
+}
+function foodResults(q) {
+  const typed = norm(q);
+  if (!typed) {
+    const usual = usualFoods();
+    return `<div class="r-head">${Object.keys(useCounts()).length ? 'Your usual foods' : 'Common foods'}</div>${usual.map(resultRow).join('')}`;
+  }
+  const hits = searchFoods(q);
+  const add = `<button class="result add" data-act="custom" data-name="${esc(q.trim())}"><span class="r-main"><span class="r-name">+ Add “${esc(q.trim())}”</span><span class="r-serv">Not listed? Enter it once and it's saved for next time</span></span></button>`;
+  if (!hits.length) return `<div class="r-empty">No match for “${esc(q.trim())}”.</div>${add}`;
+  return hits.map(resultRow).join('') + add;
+}
+function foodSearch() {
+  return `<div class="search">
+    <input id="food-q" type="search" placeholder="Search foods, e.g. rice, soda, 饺子" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Search foods" aria-controls="food-results" value="${esc(ui.q)}">
+    <div id="food-results" class="results" role="listbox">${foodResults(ui.q)}</div>
+  </div>
+  <p class="small">${FOODS.length} foods. Tap one to log it. Enter logs the top match.</p>`;
+}
+function customSheet(name) {
+  const mine = S.custom.filter((f) => !f.hidden);
+  sheet(`<h2>Add your own food</h2>
+    <form class="form">
+      <label>Name<input name="label" required maxlength="40" placeholder="e.g. Iced mocha" value="${esc(name || '')}"></label>
+      <label>Added sugar, grams<input name="sugar" type="number" inputmode="decimal" min="0" max="300" step="1" placeholder="0 if none. Label: Includes ___ g Added Sugars"></label>
+      <label>Refined grain servings<input name="refined" type="number" inputmode="decimal" min="0" max="20" step="0.5" placeholder="0"><small>1 serving = ½ cup cooked white rice or pasta, or 1 slice of white bread</small></label>
+      <label class="check"><input type="checkbox" name="drinks"> Sugary drink<small>Soda, sweet tea, juice and other sweetened drinks</small></label>
+      <label class="check"><input type="checkbox" name="good"> Better choice<small>Vegetables, fruit, whole grains, beans, fish, plain yogurt, water</small></label>
+      <button class="btn primary" type="submit">Log it and save to my foods</button>
     </form>
-    ${mine.length ? `<div class="section-title">Your saved ${esc(g.toLowerCase())}</div><div class="list">${mine.map((f) => `<div class="row"><div class="text"><span class="title">${esc(f.label)}</span><span class="sub">${esc(tagOf(f))}</span></div><button class="icon-btn small" data-act="uncustom" data-id="${esc(f.id)}" aria-label="Remove ${esc(f.label)} from list">✕</button></div>`).join('')}</div>` : ''}
+    ${mine.length ? `<div class="section-title">Your saved foods</div><div class="list">${mine.map((f) => `<div class="row"><div class="text"><span class="title">${esc(f.label)}</span><span class="sub">${esc(tagOf(f) || 'No limits counted')}</span></div><button class="icon-btn small" data-act="uncustom" data-id="${esc(f.id)}" aria-label="Remove ${esc(f.label)} from list">✕</button></div>`).join('')}</div>` : ''}
     <button class="btn" data-act="close">Cancel</button>`);
-  setTimeout(() => { const i = document.querySelector('.form input[name=label]'); if (i) i.focus(); }, 50);
+  setTimeout(() => { const i = document.querySelector('.form input[name=' + (name ? 'sugar' : 'label') + ']'); if (i) i.focus(); }, 50);
 }
 function saveCustom(form) {
-  const g = form.dataset.g, v = (n) => (form.elements[n] ? form.elements[n] : null);
+  const v = (n) => form.elements[n];
   const label = v('label').value.trim(); if (!label) return;
-  const num = (n, max) => { const el = v(n); const x = el ? parseFloat(el.value) : 0; return Number.isFinite(x) ? Math.max(0, Math.min(max, x)) : 0; };
-  const f = { id: 'c_' + uid(), group: g, label, serving: 'Your entry', custom: true };
-  if (g === 'Better choices') f.good = true;
+  const num = (n, max) => { const x = parseFloat(v(n).value); return Number.isFinite(x) ? Math.max(0, Math.min(max, x)) : 0; };
+  const f = { id: 'c_' + uid(), label, serving: 'Your entry', custom: true };
   const sugar = Math.round(num('sugar', 300)); if (sugar) f.sugar = sugar;
   const refined = num('refined', 20); if (refined) f.refined = refined;
-  if (v('drinks') && v('drinks').checked) f.drinks = 1;
-  S.custom.push(f); save(); sheet(); logFood(f.id);
+  if (v('drinks').checked) f.drinks = 1;
+  if (v('good').checked) f.good = true;
+  f.group = f.drinks ? 'Drinks' : f.refined ? 'Grains' : f.sugar ? 'Sweets' : 'Other';
+  S.custom.push(f); ui.q = ''; save(); sheet(); logFood(f.id);
 }
 
 const VIEWS = {
   today: () => header('Today') + trendCard() + bearCard(),
   food: () => header('Food') + meters(totalsFor(startOfDay(Date.now()))) +
     `<p class="small">Tap a bar to see where each limit comes from. Amounts are typical; check labels.</p>` +
-    foodTabs() + (ui.foodTab === 'log' ? foodDayView() : foodPicker(ui.foodTab)),
+    foodTabs() + (ui.foodTab === 'log' ? foodDayView() : foodSearch()),
   workouts: workoutsView,
   learn: () => header('Learn') +
     `<p class="small">Short, trustworthy reads behind everything in this app. Each opens the original source.</p>` +
@@ -490,10 +550,10 @@ document.addEventListener('click', (e) => {
     case 'sex': S.sex = act.dataset.v; S.acceptedNotice = true; save(); sheet(); render(); break;
     case 'sex-switch': S.sex = S.sex === 'female' ? 'male' : 'female'; save(); render(); showSettings(); break;
     case 'settings': showSettings(); break;
-    case 'log': logFood(act.dataset.f); break;
+    case 'log': ui.q = ''; logFood(act.dataset.f); break;
     case 'foodtab': ui.foodTab = act.dataset.tab; render(); break;
-    case 'custom': customSheet(act.dataset.g); break;
-    case 'uncustom': { const f = getFood(id); f.hidden = true; save(); render(); customSheet(f.group); break; }
+    case 'custom': customSheet(act.dataset.name); break;
+    case 'uncustom': { const f = getFood(id); f.hidden = true; save(); render(); customSheet(); break; }
     case 'habit-minus': {
       const d0 = startOfDay(Date.now());
       const mine = S.habits.filter((x) => x.h === act.dataset.h && x.t >= d0).sort((a, b) => b.t - a.t);
@@ -567,6 +627,17 @@ document.addEventListener('change', (e) => {
     const v = parseFloat(e.target.value);
     S.a1c = Number.isFinite(v) && v >= 4 && v <= 14 ? Math.round(v * 10) / 10 : null; save(); render();
   }
+});
+/* Live search: only the results list is redrawn, so the keyboard stays open while typing. */
+document.addEventListener('input', (e) => {
+  if (e.target.id !== 'food-q') return;
+  ui.q = e.target.value; $('#food-results').innerHTML = foodResults(ui.q);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.target.id !== 'food-q' || e.key !== 'Enter') return;
+  e.preventDefault();
+  const first = $('#food-results .result');
+  if (first && norm(ui.q)) { e.target.blur(); first.click(); }
 });
 window.addEventListener('hashchange', render);
 
