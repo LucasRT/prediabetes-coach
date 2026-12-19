@@ -329,3 +329,7 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .levels { display: flex; gap: 6px; }
 .lvl { flex: 1; height: 40px; border-radius: 20px; border: 1.5px solid #D9D7D2; background: var(--card); font-size: 14px; font-weight: 700; color: var(--muted); padding: 0; }
 .lvl[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.sugar-line { margin: 2px 0 0; font-size: 13px; color: var(--muted); }
+.sugar-line b { color: var(--ink); }
+.sugar-line span { font-size: 12px; }
+.sugar-line.over b { color: var(--warn); }
