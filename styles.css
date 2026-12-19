@@ -316,3 +316,16 @@ svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width:
 .wt-val.set { background: var(--accent-soft); }
 .wt-val.set input { color: var(--accent); }
 .wt-note { flex-basis: 100%; font-size: 12px; color: var(--muted); }
+
+/* Pick a food: added sugar grams, editable before logging */
+.pickform { display: flex; flex-direction: column; gap: 10px; }
+.grams-label { font-size: 14px; font-weight: 600; }
+.grams { display: flex; align-items: center; gap: 10px; }
+.grams .wt-step { width: 44px; height: 44px; border-radius: 22px; font-size: 22px; }
+.grams-val { flex: 1; display: flex; align-items: baseline; justify-content: center; gap: 6px; height: 56px; border-radius: 14px; background: var(--accent-soft); color: var(--accent); font-size: 18px; font-weight: 700; }
+.grams-val input { width: 90px; border: none; background: transparent; font: inherit; font-size: 32px; font-weight: 800; color: var(--accent); text-align: right; padding: 0; height: 56px; font-variant-numeric: tabular-nums; -moz-appearance: textfield; }
+.grams-val input::-webkit-outer-spin-button, .grams-val input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.grams-note { margin: 0; font-size: 12px; color: var(--muted); text-align: center; }
+.levels { display: flex; gap: 6px; }
+.lvl { flex: 1; height: 40px; border-radius: 20px; border: 1.5px solid #D9D7D2; background: var(--card); font-size: 14px; font-weight: 700; color: var(--muted); padding: 0; }
+.lvl[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
