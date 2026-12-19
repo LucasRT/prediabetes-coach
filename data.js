@@ -37,7 +37,7 @@ const LIMITS = {
   }
 };
 
-/* Foods. sugar = grams of added sugar, drinks = sugary drinks counted, refined = servings of refined grain
+/* Foods. sugar = grams of added sugar (at 100% sweetness where levels: true offers 0–100% choices), drinks = sugary drinks counted, refined = servings of refined grain
    (1 serving = 1 oz-equivalent, e.g. ½ cup cooked rice or 1 slice bread), good = a better choice.
    Foods with none of these count toward no limit. k = extra search words, including Chinese names.
    Values are typical for the serving shown (USDA FoodData Central and common labels); real products vary. */
@@ -74,9 +74,9 @@ const FOODS = [
 
   // Drinks
   { id: 'soda', group: 'Drinks', label: 'Soda', serving: '12 oz can', sugar: 39, drinks: 1, swap: 'water', k: 'coke cola pop sprite pepsi 可乐 汽水 雪碧 碳酸饮料' },
-  { id: 'sweettea', group: 'Drinks', label: 'Sweet tea or lemonade', serving: '16 oz', sugar: 32, drinks: 1, swap: 'water', k: 'iced tea 冰红茶 柠檬水 甜茶' },
+  { id: 'sweettea', group: 'Drinks', label: 'Sweet tea or lemonade', serving: '16 oz', sugar: 32, drinks: 1, levels: true, swap: 'water', k: 'iced tea fruit tea 冰红茶 柠檬水 甜茶 果茶 水果茶 柠檬茶' },
   { id: 'coffeedrink', group: 'Drinks', label: 'Sweetened coffee drink', serving: '16 oz', sugar: 30, drinks: 1, swap: 'water', k: 'latte mocha frappuccino caramel starbucks 拿铁 摩卡 星冰乐 咖啡' },
-  { id: 'bubbletea', group: 'Drinks', label: 'Bubble tea', serving: '16 oz, regular sugar', sugar: 38, drinks: 1, swap: 'tea', k: 'boba milk tea 奶茶 珍珠奶茶 波霸' },
+  { id: 'bubbletea', group: 'Drinks', label: 'Bubble tea', serving: '16 oz', sugar: 38, drinks: 1, levels: true, swap: 'tea', k: 'boba milk tea 奶盖 奶茶 珍珠奶茶 波霸' },
   { id: 'energy', group: 'Drinks', label: 'Energy or sports drink', serving: '16 oz', sugar: 40, drinks: 1, swap: 'water', k: 'gatorade red bull monster 运动饮料 能量饮料 红牛' },
   { id: 'juice', group: 'Drinks', label: 'Fruit juice', serving: '8 oz glass', sugar: 0, drinks: 1, note: 'Juice has no added sugar by label rules, but it counts as a sugary drink because it raises blood sugar like one.', swap: 'water', k: 'orange juice apple juice oj 果汁 橙汁 苹果汁' },
   { id: 'smoothie', group: 'Drinks', label: 'Fruit smoothie, store-bought', serving: '16 oz', sugar: 10, drinks: 1, swap: 'water', k: 'shake 奶昔 果昔 思慕雪' },
