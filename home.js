@@ -268,7 +268,7 @@ function bearCard() {
   const badge = b.belly ? `<div class="abs-badge bad"><b>Belly</b><span>+${b.belly}</span></div>` : `<div class="abs-badge"><b>${b.abs}</b><span>of ${BEAR.maxAbs} abs</span></div>`;
   const row = (cls, text, pts, btn, go) => `<div class="bear-row"><i class="mk ${cls}"></i><span>${esc(text)}</span><em class="${pts.startsWith('−') ? 'neg' : ''}">${esc(pts)}</em>${btn ? `<button class="chip" data-go="${go}">${esc(btn)}</button>` : ''}</div>`;
   const moveCls = b.moveFull ? 'met' : b.moveAbs ? 'part' : 'none';
-  const names = { sugar: 'added sugar', drinks: 'sugary drinks', refined: 'refined grains' };
+  const names = { sugar: 'added sugar', drinks: 'sugary drinks', refined: 'refined carbs' };
   return `<section class="card bear-card">
     <div class="bear-top"><div><div class="bear-kicker">Today's bear</div><div class="bear-title">${esc(title)}</div></div>${badge}</div>
     <div class="bear-stage">${bearSvg(b.abs, b.belly)}</div>
