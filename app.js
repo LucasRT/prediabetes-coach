@@ -3,7 +3,7 @@
    Everything is stored on this device in localStorage. Educational only, not medical advice.
    Guidance content (limits, foods, sources) lives in data.js. */
 
-const APP_VERSION = '2026-12-19.5';
+const APP_VERSION = '2026-12-19.6';
 const STORE_KEY = 'pdc.v1';
 const SCREENS = ['today', 'food', 'workouts', 'learn'];
 const DAY = 86400000;
@@ -49,19 +49,17 @@ const sourceLinks = (keys) => `<div class="sources"><div class="sources-h">Sourc
 /* ---------- food math ---------- */
 /* An entry's added sugar: the grams typed when it was logged (e.s), else the food's typical amount. */
 const sugarOf = (e, f) => (e.s != null ? e.s : f.sugar || 0);
-/* A drink with a sweetness choice (bubble tea) ordered at 0% sugar doesn't count as a sugary drink. */
-const drinksOf = (e, f) => (f.levels && e.s === 0 ? 0 : f.drinks || 0);
 function totalsFor(dayStart) {
-  const t = { sugar: 0, drinks: 0, refined: 0, good: 0 };
+  const t = { sugar: 0, refined: 0, good: 0 };
   for (const e of S.food) {
     if (e.t < dayStart || e.t >= dayStart + DAY) continue;
     const f = getFood(e.f); if (!f) continue;
-    t.sugar += sugarOf(e, f); t.drinks += drinksOf(e, f); t.refined += f.refined || 0; if (f.good) t.good += 1;
+    t.sugar += sugarOf(e, f); t.refined += f.refined || 0; if (f.good) t.good += 1;
   }
   return t;
 }
 const limitOf = (k) => LIMITS[k].amount(S.sex);
-/* 'ok', 'near' or 'over'. A limit of 0 (sugary drinks) is over at the first one. */
+/* 'ok', 'near' or 'over'. A limit of 0 is over at the first one. */
 function levelOf(k, v) {
   const lim = limitOf(k);
   if (lim === 0) return v > 0 ? 'over' : 'ok';
@@ -71,7 +69,7 @@ function levelOf(k, v) {
 }
 /* Refined carbs show as a share of the daily limit, so nobody has to learn what a "serving" is. */
 const carbPct = (v) => Math.round((v / limitOf('refined')) * 100);
-const fmt = (k, v) => (k === 'drinks' ? String(v) : k === 'sugar' ? `${v} g` : k === 'refined' ? `${carbPct(v)}%` : `${v}`);
+const fmt = (k, v) => (k === 'sugar' ? `${v} g` : k === 'refined' ? `${carbPct(v)}%` : `${v}`);
 function meter(k, v, past) {
   const when = past ? 'that day' : 'today';
   const L = LIMITS[k], lim = limitOf(k), lvl = levelOf(k, v);
@@ -81,7 +79,7 @@ function meter(k, v, past) {
     <div class="meter-top"><span>${esc(L.label)}</span><span>${esc(right)}</span></div>
     <div class="bar"><i style="width:${pct}%"></i></div></button>`;
 }
-const meters = (t, past) => `<div class="meters">${meter('sugar', t.sugar, past)}${meter('drinks', t.drinks, past)}${meter('refined', t.refined, past)}</div>`;
+const meters = (t, past) => `<div class="meters">${meter('sugar', t.sugar, past)}${meter('refined', t.refined, past)}</div>`;
 
 function weekChart(endDay) {
   const d0 = endDay || startOfDay(Date.now()), lim = limitOf('sugar');
@@ -112,7 +110,7 @@ function logFood(id, grams) {
   // Alert on the most serious limit this entry moved into a worse level.
   const rank = { ok: 0, near: 1, over: 2 };
   let hit = null;
-  for (const k of ['drinks', 'sugar', 'refined']) {
+  for (const k of LIMIT_KEYS) {
     const a = levelOf(k, before[k]), b = levelOf(k, after[k]);
     if (rank[b] > rank[a] && (!hit || rank[b] > rank[hit.lvl])) hit = { k, lvl: b };
   }
@@ -124,7 +122,7 @@ function logFood(id, grams) {
 function showAlert(f, k, lvl, t) {
   const L = LIMITS[k], lim = limitOf(k);
   const title = lvl === 'over' ? `Over today's ${L.label.toLowerCase()} limit` : `Getting close on ${L.label.toLowerCase()}`;
-  const status = lim === 0 ? `${t[k]} sugary drink${t[k] === 1 ? '' : 's'} today.` : k === 'refined' ? `${fmt(k, t[k])} of today's limit.` : `${fmt(k, t[k])} of ${fmt(k, lim)} today.`;
+  const status = k === 'refined' ? `${fmt(k, t[k])} of today's limit.` : `${fmt(k, t[k])} of ${fmt(k, lim)} today.`;
   const swap = f.swap && FOOD[f.swap] ? `<div class="swap"><b>Next time, try:</b> ${esc(FOOD[f.swap].label)} (${esc(FOOD[f.swap].serving)})</div>` : '';
   sheet(`<span class="pill ${lvl}">${lvl === 'over' ? 'Over limit' : 'Near limit'}</span>
     <h2>${esc(title)}</h2>
@@ -347,7 +345,7 @@ function header(title) {
 function foodLevel(d) {
   if (!S.food.some((e) => e.t >= d && e.t < addDays(d, 1) && getFood(e.f))) return '';
   const t = totalsFor(d), rank = { ok: 0, near: 1, over: 2 };
-  return ['sugar', 'drinks', 'refined'].map((k) => levelOf(k, t[k])).reduce((a, b) => (rank[b] > rank[a] ? b : a), 'ok');
+  return LIMIT_KEYS.map((k) => levelOf(k, t[k])).reduce((a, b) => (rank[b] > rank[a] ? b : a), 'ok');
 }
 function foodCal(sel) {
   const d0 = startOfDay(Date.now()), dot = { ok: '●', near: '●', over: '●' };
@@ -372,12 +370,12 @@ function foodLog(day) {
   return `<div class="list">${items.map((e) => {
     const f = getFood(e.f);
     const g = sugarOf(e, f);
-    const bits = [g ? `${g} g sugar${e.s != null ? ' (edited)' : ''}` : '', f.refined ? `${carbPct(f.refined)}% carb limit` : '', drinksOf(e, f) ? 'sugary drink' : '', f.good ? 'better choice' : ''].filter(Boolean).join(' · ');
+    const bits = [g ? `${g} g sugar${e.s != null ? ' (edited)' : ''}` : '', f.refined ? `${carbPct(f.refined)}% carb limit` : '', f.good ? 'better choice' : ''].filter(Boolean).join(' · ');
     return `<div class="row"><div class="text"><span class="title">${esc(f.label)}</span><span class="sub">${esc(timeLabel(e.t))} · ${esc(bits)}</span></div>
       <button class="icon-btn small" data-act="remove" data-id="${esc(e.id)}" aria-label="Remove ${esc(f.label)}">✕</button></div>`;
   }).join('')}</div>`;
 }
-const tagOf = (f) => [f.sugar ? `${f.sugar} g sugar` : '', f.refined ? `${carbPct(f.refined)}% carb limit` : '', f.drinks && !f.sugar ? 'sugary drink' : '', f.good ? 'Better choice' : ''].filter(Boolean).join(' · ');
+const tagOf = (f) => [f.sugar ? `${f.sugar} g sugar` : '', f.refined ? `${carbPct(f.refined)}% carb limit` : '', f.good ? 'Better choice' : ''].filter(Boolean).join(' · ');
 function foodTabs() {
   const d0 = startOfDay(Date.now());
   const n = S.food.filter((e) => e.t >= d0 && getFood(e.f)).length;
@@ -425,7 +423,7 @@ function usualFoods() {
 }
 function resultRow({ f, alias }) {
   const tag = tagOf(f) || 'No limits counted';
-  const cls = f.good ? 'good' : (f.sugar || f.drinks || f.refined) ? 'warn' : '';
+  const cls = f.good ? 'good' : (f.sugar || f.refined) ? 'warn' : '';
   return `<button class="result" role="option" data-act="log" data-f="${esc(f.id)}">
     <span class="r-main"><span class="r-name">${esc(f.label)}${alias ? ` <span class="r-alias">${esc(alias)}</span>` : ''}</span><span class="r-serv">${esc(f.serving)}${f.custom ? ' · yours' : ''}</span></span>
     <span class="r-tag ${cls}">${esc(tag)}</span></button>`;
@@ -457,7 +455,7 @@ function lastGrams(id) {
 function pickSheet(id) {
   const f = getFood(id); if (!f) return;
   const typical = f.sugar || 0, last = lastGrams(id), g = last != null ? last : typical;
-  const other = [f.refined ? `${carbPct(f.refined)}% of daily carb limit` : '', f.drinks ? 'Counts as a sugary drink' : '', f.good ? 'Better choice' : ''].filter(Boolean).join(' · ');
+  const other = [f.refined ? `${carbPct(f.refined)}% of daily carb limit` : '', f.good ? 'Better choice' : ''].filter(Boolean).join(' · ');
   sheet(`<h2>${esc(f.label)}</h2>
     <p class="small">${esc(f.serving)}${other ? ` · ${esc(other)}` : ''}</p>
     <form class="pickform" data-f="${esc(f.id)}">
@@ -476,7 +474,7 @@ function pickSheet(id) {
 }
 const SWEET_LEVELS = [0, 30, 50, 70, 100]; // the sugar levels most tea shops offer
 const gramsNote = (g, typical, levels) => (levels
-  ? `100% sweetness is about ${typical} g.${g === 0 ? ' At 0% it does not count as a sugary drink.' : ''}`
+  ? `100% sweetness is about ${typical} g.`
   : g === typical ? 'Typical amount. Change it if your label says otherwise.' : `Typical is ${typical} g. Yours: ${g} g.`);
 function pickGrams(form) {
   const x = parseFloat(form.elements.g.value);
@@ -489,7 +487,6 @@ function customSheet(name) {
       <label>Name<input name="label" required maxlength="40" placeholder="e.g. Iced mocha" value="${esc(name || '')}"></label>
       <label>Added sugar, grams<input name="sugar" type="number" inputmode="decimal" min="0" max="300" step="1" placeholder="0 if none. Label: Includes ___ g Added Sugars"></label>
       <label>White rice, bread or noodles, % of daily limit<input name="refined" type="number" inputmode="decimal" min="0" max="1000" step="25" placeholder="0"><small>100% = 1 cup cooked white rice, pasta or noodles, or 2 slices of white bread</small></label>
-      <label class="check"><input type="checkbox" name="drinks"> Sugary drink<small>Soda, sweet tea, juice and other sweetened drinks</small></label>
       <label class="check"><input type="checkbox" name="good"> Better choice<small>Vegetables, fruit, whole grains, beans, fish, plain yogurt, water</small></label>
       <button class="btn primary" type="submit">Log it and save to my foods</button>
     </form>
@@ -504,9 +501,8 @@ function saveCustom(form) {
   const f = { id: 'c_' + uid(), label, serving: 'Your entry', custom: true };
   const sugar = Math.round(num('sugar', 300)); if (sugar) f.sugar = sugar;
   const refined = Math.round((num('refined', 1000) / 100) * limitOf('refined') * 4) / 4; if (refined) f.refined = refined;
-  if (v('drinks').checked) f.drinks = 1;
   if (v('good').checked) f.good = true;
-  f.group = f.drinks ? 'Drinks' : f.refined ? 'Grains' : f.sugar ? 'Sweets' : 'Other';
+  f.group = f.refined ? 'Grains' : f.sugar ? 'Sweets' : 'Other';
   S.custom.push(f); ui.q = ''; save(); sheet(); logFood(f.id);
 }
 

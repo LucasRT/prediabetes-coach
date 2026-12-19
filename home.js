@@ -3,7 +3,7 @@
    Uses state and helpers from app.js (S, totalsFor, levelOf, sessionOn, isDone, habitCount ...),
    which are all defined by the time these functions are called. */
 
-const LIMIT_KEYS = ['sugar', 'drinks', 'refined'];
+const LIMIT_KEYS = ['sugar', 'refined']; // the limits the app tracks (used by app.js too)
 const TREND_DAYS = 14;   // days shown in the chart
 const HISTORY_DAYS = 90; // days the outlook line is built from
 const PROJECT_DAYS = 7;  // days projected forward
@@ -268,7 +268,7 @@ function bearCard() {
   const badge = b.belly ? `<div class="abs-badge bad"><b>Belly</b><span>+${b.belly}</span></div>` : `<div class="abs-badge"><b>${b.abs}</b><span>of ${BEAR.maxAbs} abs</span></div>`;
   const row = (cls, text, pts, btn, go) => `<div class="bear-row"><i class="mk ${cls}"></i><span>${esc(text)}</span><em class="${pts.startsWith('−') ? 'neg' : ''}">${esc(pts)}</em>${btn ? `<button class="chip" data-go="${go}">${esc(btn)}</button>` : ''}</div>`;
   const moveCls = b.moveFull ? 'met' : b.moveAbs ? 'part' : 'none';
-  const names = { sugar: 'added sugar', drinks: 'sugary drinks', refined: 'refined carbs' };
+  const names = { sugar: 'added sugar', refined: 'refined carbs' };
   return `<section class="card bear-card">
     <div class="bear-top"><div><div class="bear-kicker">Today's bear</div><div class="bear-title">${esc(title)}</div></div>${badge}</div>
     <div class="bear-stage">${bearSvg(b.abs, b.belly)}</div>

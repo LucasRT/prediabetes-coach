@@ -23,12 +23,6 @@ const LIMITS = {
     why: (sex) => `The American Heart Association recommends no more than ${sex === 'female' ? '25 g (6 teaspoons)' : '36 g (9 teaspoons)'} of added sugar a day. The 2025–2030 Dietary Guidelines go further: no amount of added sugar is recommended, and in practice no more than about 10 g in a single meal.`,
     sources: ['ahaSugar', 'dgaHarvard']
   },
-  drinks: {
-    label: 'Sugary drinks', unit: '',
-    amount: () => 0,
-    why: () => 'The 2025–2030 Dietary Guidelines recommend avoiding sugar-sweetened drinks. They are the largest source of added sugar in the American diet and raise blood sugar quickly. Water, sparkling water, and unsweetened tea or coffee are the swaps.',
-    sources: ['dgaHarvard', 'cdcDrink']
-  },
   refined: {
     label: 'Refined carbs', unit: '%',
     amount: () => 2,
@@ -37,7 +31,7 @@ const LIMITS = {
   }
 };
 
-/* Foods. sugar = grams of added sugar (at 100% sweetness where levels: true offers 0–100% choices), drinks = sugary drinks counted, refined = servings of refined grain
+/* Foods. sugar = grams of added sugar (at 100% sweetness where levels: true offers 0–100% choices), refined = servings of refined grain
    (1 serving = 1 oz-equivalent, e.g. ½ cup cooked rice or 1 slice bread), good = a better choice.
    Foods with none of these count toward no limit. k = extra search words, including Chinese names.
    Values are typical for the serving shown (USDA FoodData Central and common labels); real products vary. */
@@ -73,17 +67,17 @@ const FOODS = [
   { id: 'eggtart', group: 'Sweets', label: 'Egg tart', serving: '1 tart', sugar: 8, refined: 1, k: '蛋挞' },
 
   // Drinks
-  { id: 'soda', group: 'Drinks', label: 'Soda', serving: '12 oz can', sugar: 39, drinks: 1, swap: 'water', k: 'coke cola pop sprite pepsi 可乐 汽水 雪碧 碳酸饮料' },
-  { id: 'sweettea', group: 'Drinks', label: 'Sweet tea or lemonade', serving: '16 oz', sugar: 32, drinks: 1, levels: true, swap: 'water', k: 'iced tea fruit tea 冰红茶 柠檬水 甜茶 果茶 水果茶 柠檬茶' },
-  { id: 'coffeedrink', group: 'Drinks', label: 'Sweetened coffee drink', serving: '16 oz', sugar: 30, drinks: 1, swap: 'water', k: 'latte mocha frappuccino caramel starbucks 拿铁 摩卡 星冰乐 咖啡' },
-  { id: 'bubbletea', group: 'Drinks', label: 'Bubble tea', serving: '16 oz', sugar: 38, drinks: 1, levels: true, swap: 'tea', k: 'boba milk tea 奶盖 奶茶 珍珠奶茶 波霸' },
-  { id: 'energy', group: 'Drinks', label: 'Energy or sports drink', serving: '16 oz', sugar: 40, drinks: 1, swap: 'water', k: 'gatorade red bull monster 运动饮料 能量饮料 红牛' },
-  { id: 'juice', group: 'Drinks', label: 'Fruit juice', serving: '8 oz glass', sugar: 0, drinks: 1, note: 'Juice has no added sugar by label rules, but it counts as a sugary drink because it raises blood sugar like one.', swap: 'water', k: 'orange juice apple juice oj 果汁 橙汁 苹果汁' },
-  { id: 'smoothie', group: 'Drinks', label: 'Fruit smoothie, store-bought', serving: '16 oz', sugar: 10, drinks: 1, swap: 'water', k: 'shake 奶昔 果昔 思慕雪' },
-  { id: 'chocmilk', group: 'Drinks', label: 'Chocolate milk', serving: '8 oz', sugar: 12, drinks: 1, k: '巧克力牛奶 巧克力奶' },
-  { id: 'hotchoc', group: 'Drinks', label: 'Hot chocolate', serving: '12 oz', sugar: 25, drinks: 1, k: 'cocoa 热巧克力 可可' },
-  { id: 'sweetsoy', group: 'Drinks', label: 'Sweetened soy milk', serving: '1 cup', sugar: 10, drinks: 1, swap: 'soymilk', k: '甜豆浆 豆浆 豆奶' },
-  { id: 'milkshake', group: 'Drinks', label: 'Milkshake', serving: '16 oz', sugar: 60, drinks: 1, k: '奶昔' },
+  { id: 'soda', group: 'Drinks', label: 'Soda', serving: '12 oz can', sugar: 39, swap: 'water', k: 'coke cola pop sprite pepsi 可乐 汽水 雪碧 碳酸饮料' },
+  { id: 'sweettea', group: 'Drinks', label: 'Sweet tea or lemonade', serving: '16 oz', sugar: 32, levels: true, swap: 'water', k: 'iced tea fruit tea 冰红茶 柠檬水 甜茶 果茶 水果茶 柠檬茶' },
+  { id: 'coffeedrink', group: 'Drinks', label: 'Sweetened coffee drink', serving: '16 oz', sugar: 30, swap: 'water', k: 'latte mocha frappuccino caramel starbucks 拿铁 摩卡 星冰乐 咖啡' },
+  { id: 'bubbletea', group: 'Drinks', label: 'Bubble tea', serving: '16 oz', sugar: 38, levels: true, swap: 'tea', k: 'boba milk tea 奶盖 奶茶 珍珠奶茶 波霸' },
+  { id: 'energy', group: 'Drinks', label: 'Energy or sports drink', serving: '16 oz', sugar: 40, swap: 'water', k: 'gatorade red bull monster 运动饮料 能量饮料 红牛' },
+  { id: 'juice', group: 'Drinks', label: 'Fruit juice', serving: '8 oz glass', sugar: 22, note: 'Juice sugar is not "added" by label rules, but this app counts it toward your sugar limit because it raises blood sugar like soda does.', swap: 'water', k: 'orange juice apple juice oj 果汁 橙汁 苹果汁' },
+  { id: 'smoothie', group: 'Drinks', label: 'Fruit smoothie, store-bought', serving: '16 oz', sugar: 10, swap: 'water', k: 'shake 奶昔 果昔 思慕雪' },
+  { id: 'chocmilk', group: 'Drinks', label: 'Chocolate milk', serving: '8 oz', sugar: 12, k: '巧克力牛奶 巧克力奶' },
+  { id: 'hotchoc', group: 'Drinks', label: 'Hot chocolate', serving: '12 oz', sugar: 25, k: 'cocoa 热巧克力 可可' },
+  { id: 'sweetsoy', group: 'Drinks', label: 'Sweetened soy milk', serving: '1 cup', sugar: 10, swap: 'soymilk', k: '甜豆浆 豆浆 豆奶' },
+  { id: 'milkshake', group: 'Drinks', label: 'Milkshake', serving: '16 oz', sugar: 60, k: '奶昔' },
   { id: 'water', group: 'Drinks', label: 'Water or sparkling water', serving: '1 glass', good: true, k: 'seltzer 水 白开水 矿泉水 苏打水 气泡水' },
   { id: 'tea', group: 'Drinks', label: 'Unsweetened tea', serving: '1 cup', good: true, k: 'green tea black tea herbal 茶 绿茶 红茶 乌龙茶 无糖茶' },
   { id: 'coffee', group: 'Drinks', label: 'Black coffee or unsweetened latte', serving: '1 cup', good: true, k: 'espresso americano 咖啡 黑咖啡 美式' },
@@ -92,7 +86,7 @@ const FOODS = [
   { id: 'dietsoda', group: 'Drinks', label: 'Diet or zero-sugar soda', serving: '12 oz can', k: 'diet coke coke zero 零度可乐 无糖可乐 健怡' },
   { id: 'beer', group: 'Drinks', label: 'Beer', serving: '12 oz', k: 'alcohol 啤酒' },
   { id: 'wine', group: 'Drinks', label: 'Wine', serving: '5 oz glass', k: 'alcohol 红酒 葡萄酒 白葡萄酒' },
-  { id: 'cocktail', group: 'Drinks', label: 'Sweet cocktail', serving: '1 drink', sugar: 20, drinks: 1, k: 'margarita mojito 鸡尾酒' },
+  { id: 'cocktail', group: 'Drinks', label: 'Sweet cocktail', serving: '1 drink', sugar: 20, k: 'margarita mojito 鸡尾酒' },
 
   // Grains, bread and starches
   { id: 'whiterice', group: 'Grains', label: 'White rice', serving: '1 cup cooked', refined: 2, swap: 'brownrice', k: 'rice steamed rice 米饭 白米饭 白饭 大米' },
