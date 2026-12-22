@@ -3,7 +3,7 @@
    Everything is stored on this device in localStorage. Educational only, not medical advice.
    Guidance content (limits, foods, sources) lives in data.js. */
 
-const APP_VERSION = '2026-12-20.1';
+const APP_VERSION = '2026-12-22.1';
 const STORE_KEY = 'pdc.v1';
 const SCREENS = ['today', 'food', 'workouts', 'learn'];
 const DAY = 86400000;
@@ -529,7 +529,7 @@ function saveCustom(form) {
 }
 
 const VIEWS = {
-  today: () => header('Today') + trendCard() + bearCard(),
+  today: () => header('Today') + streakCard() + trendCard() + bearCard(),
   food: () => header('Food') + meters(totalsFor(startOfDay(Date.now()))) +
     `<p class="small">Tap the bar to see where the limit comes from. Amounts are typical; check labels.</p>` +
     foodTabs() + (ui.foodTab === 'log' ? foodDayView() : foodSearch()),
