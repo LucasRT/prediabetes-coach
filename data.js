@@ -207,12 +207,13 @@ const PHASES = [
 
 /* how: short form cues. url: an exercise demo where one was checked.
    load: how the weight is logged. each = per dumbbell, one = a single dumbbell, stack = machine or cable stack.
-   Exercises without load are bodyweight and have no weight to log. */
+   Exercises without load are bodyweight and have no weight to log.
+   hold: held for time, so the longest hold is logged in seconds. */
 const EXERCISES = {
   gobletSquat: { name: 'Goblet squat', load: 'one', how: 'Hold a dumbbell at your chest. Feet shoulder-width apart, sit your hips back and down until thighs are about parallel, chest up, knees tracking over toes. Stand up by pushing through your whole foot.', url: 'https://www.acefitness.org/resources/everyone/exercise-library/362/goblet-squat/' },
   dbBench: { name: 'Dumbbell bench press', load: 'each', how: 'Lie on a flat bench, dumbbells over your chest. Lower them slowly to chest level, elbows at about 45° from your body, then press back up. Keep your feet planted.', url: 'https://www.acefitness.org/resources/everyone/exercise-library/19/chest-press/' },
   cableRow: { name: 'Seated row (cable or machine)', load: 'stack', how: 'Sit tall, knees slightly bent. Pull the handle to your lower ribs, squeezing your shoulder blades together, then let your arms extend slowly. Don\'t lean back to cheat the weight.', url: 'https://www.acefitness.org/resources/everyone/exercise-library/168/seated-row/' },
-  plank: { name: 'Plank', how: 'Forearms on the floor under your shoulders, body in a straight line from head to heels. Brace your stomach as if about to be poked. Hold 20–40 seconds per set instead of reps.', timed: true, url: 'https://www.acefitness.org/resources/everyone/exercise-library/32/front-plank/' },
+  plank: { name: 'Plank', how: 'Forearms on the floor under your shoulders, body in a straight line from head to heels. Brace your stomach as if about to be poked. Hold 20–40 seconds per set instead of reps.', timed: true, hold: true, url: 'https://www.acefitness.org/resources/everyone/exercise-library/32/front-plank/' },
   rdl: { name: 'Romanian deadlift', load: 'each', how: 'Hold dumbbells in front of your thighs. With a slight knee bend and a flat back, push your hips back and lower the weights along your legs to mid-shin, then drive your hips forward to stand.', url: 'https://www.acefitness.org/resources/everyone/exercise-library/317/romanian-deadlift/' },
   pulldown: { name: 'Lat pulldown', load: 'stack', how: 'Grip the bar a little wider than your shoulders. Pull it to your upper chest, leading with your elbows, then let it rise slowly. Keep your torso nearly upright.', url: 'https://www.acefitness.org/resources/everyone/exercise-library/158/seated-lat-pulldown/' },
   shoulderPress: { name: 'Seated dumbbell shoulder press', load: 'each', how: 'Sit with back support, dumbbells at shoulder height. Press overhead until arms are nearly straight, then lower slowly. Don\'t arch your lower back.' },
