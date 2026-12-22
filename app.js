@@ -553,7 +553,7 @@ function saveCustom(form) {
 }
 
 const VIEWS = {
-  today: () => header('Today') + trendCard() + bearCard(),
+  today: () => header('Today') + streakCard() + trendCard() + bearCard(),
   food: () => header('Food') + meters(totalsFor(startOfDay(Date.now()))) +
     `<p class="small">Tap the bar to see where the limit comes from. Amounts are typical; check labels.</p>` +
     foodTabs() + (ui.foodTab === 'log' ? foodDayView() : foodSearch()),

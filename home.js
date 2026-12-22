@@ -51,17 +51,50 @@ function outlook() {
   const startV = shown.length > 1 ? shown[0].v - drift(shown[0].score) : 0;
   return { all: days, shown, proj, avg, startV, change: v - startV };
 }
-function streak(days) {
-  let n = 0;
-  for (let i = days.length - 1; i >= 0; i--) {
-    const x = days[i];
-    if (x.score >= 0.8) n++;
-    else if (x.isToday) continue; // today isn't over yet
-    else break;
-  }
-  return n;
-}
 const a1cAt = (v) => (S.a1c ? `${(S.a1c + v).toFixed(1)}%` : '');
+
+/* ---------- workout streaks ----------
+   Counts workouts done in a row, following the plan. A planned rest day neither breaks the streak nor adds to it.
+   Today only counts once its workout is done, and doesn't break the streak before the day is over. */
+function workoutStreaks() {
+  const d0 = startOfDay(Date.now());
+  let current = 0, longest = 0;
+  for (let d = planStartDay(); d <= d0; d = addDays(d, 1)) {
+    if (isDone(d)) longest = Math.max(longest, ++current);
+    else if (d < d0 && sessionOn(d).type !== 'rest') current = 0;
+  }
+  return { current, longest };
+}
+/* A comic-book explosion: spikes of uneven length around an ellipse, the same shape every time. */
+function burstPath(spikes, rx, ry, inner) {
+  const reach = [1, 0.86, 0.95, 0.82, 1, 0.9, 0.84];
+  const pts = [];
+  for (let i = 0; i < spikes * 2; i++) {
+    const a = (i / (spikes * 2)) * Math.PI * 2 - Math.PI / 2;
+    const r = i % 2 ? inner : reach[(i / 2) % reach.length];
+    pts.push(`${(80 + Math.cos(a) * rx * r).toFixed(1)} ${(70 + Math.sin(a) * ry * r).toFixed(1)}`);
+  }
+  return `M${pts.join('L')}Z`;
+}
+function streakBurst(kind, n, word, label) {
+  const size = n > 999 ? 36 : n > 99 ? 46 : 58;
+  return `<div class="burst ${kind}${n ? '' : ' zero'}" role="img" aria-label="${esc(label)}: ${n}">
+    <svg viewBox="0 0 160 140" class="burst-svg" aria-hidden="true">
+      <g class="burst-back"><path d="${burstPath(14, 78, 68, 0.7)}"/></g>
+      <g class="burst-front"><path d="${burstPath(12, 62, 54, 0.74)}"/></g>
+      <g class="burst-bits"><circle cx="14" cy="26" r="4"/><circle cx="147" cy="110" r="4.5"/><circle cx="19" cy="117" r="3"/><circle cx="145" cy="24" r="3"/></g>
+      <text class="burst-num" x="80" y="72" font-size="${size}" text-anchor="middle" dominant-baseline="central">${n}</text>
+      ${n ? `<text class="burst-word" x="80" y="19" text-anchor="middle" transform="rotate(-7 80 19)">${esc(word)}</text>` : ''}
+    </svg>
+    <span class="burst-label">${esc(label)}</span></div>`;
+}
+function streakCard() {
+  const { current, longest } = workoutStreaks();
+  return `<section class="card streaks">
+    <div class="streak-pair">${streakBurst('now', current, 'BOOM!', 'Current streak')}${streakBurst('best', longest, 'POW!', 'Longest streak')}</div>
+    <p class="streak-note">Workouts in a row. Rest days don't break it.</p>
+  </section>`;
+}
 
 /* ---------- trend card ---------- */
 function trendCard() {
@@ -101,7 +134,6 @@ function trendCard() {
   const msg = dn ? 'Your blood sugar outlook is improving. Keep it going!'
     : up ? 'A few strong days will turn this around. You can do it.'
       : n < 3 ? 'Log food and workouts each day and your trend will take shape.' : 'Stack a few strong days to push it down.';
-  const st = streak(days);
   const fig = S.a1c ? `<div class="tr-a1c"><b>≈ ${esc(a1cAt(days[n - 1].v))}</b><span>est. A1C</span></div>` : '';
 
   // Per-day markers: food and movement rows.
@@ -122,7 +154,7 @@ function trendCard() {
       <div><div class="tr-kicker">Blood sugar outlook</div><div class="tr-head"><span class="tr-arrow ${dn ? 'good' : up ? 'bad' : ''}">${arrow}</span>${head}</div></div>
       ${fig}
     </div>
-    <p class="tr-msg">${esc(msg)}${st >= 2 ? ` <b class="tr-streak">🔥 ${st}-day streak</b>` : ''}</p>
+    <p class="tr-msg">${esc(msg)}</p>
     <div class="tr-plot">
       <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" class="tr-svg" aria-hidden="true">
         <defs>
