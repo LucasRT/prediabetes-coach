@@ -3,14 +3,14 @@
    Everything is stored on this device in localStorage. Educational only, not medical advice.
    Guidance content (limits, foods, sources) lives in data.js. */
 
-const APP_VERSION = '2026-12-20.1';
+const APP_VERSION = '2026-12-22.1';
 const STORE_KEY = 'pdc.v1';
 const SCREENS = ['today', 'food', 'workouts', 'learn'];
 const DAY = 86400000;
 const WARN_AT = 0.8;
 
 /* ---------- state ---------- */
-function fresh() { return { version: 1, created: Date.now(), acceptedNotice: false, sex: null, planStart: null, food: [], custom: [], workouts: [], habits: [], ex: [], lifts: [] }; }
+function fresh() { return { version: 1, created: Date.now(), acceptedNotice: false, sex: null, planStart: null, food: [], custom: [], workouts: [], habits: [], ex: [], lifts: [], holds: [] }; }
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(STORE_KEY));
@@ -223,6 +223,30 @@ function weightRow(d, k, canEdit) {
     <button class="wt-step" data-act="wt" data-d="${d}" data-k="${k}" data-n="5" aria-label="5 pounds more: ${esc(ex.name)}">+</button>
     <span class="wt-note">${esc(note)}</span></div>`;
 }
+/* Hold times, per exercise and day: S.holds holds { d, k, s } in seconds. Unlike weights, a time is
+   only ever saved when it is typed in, because it is a result and not a setting to carry over. */
+const holdOn = (d, k) => S.holds.find((x) => x.d === d && x.k === k);
+function lastHold(d, k) {
+  let best = null;
+  for (const x of S.holds) if (x.k === k && x.d < d && (!best || x.d > best.d)) best = x;
+  return best;
+}
+function setHold(input) { // no redraw, so a tap that leaves the field still lands on what was tapped
+  const d = Number(input.dataset.d), k = input.dataset.k, n = Math.round(parseFloat(input.value));
+  const s = Number.isFinite(n) && n > 0 ? Math.min(3600, n) : null;
+  S.holds = S.holds.filter((x) => !(x.d === d && x.k === k));
+  if (s) S.holds.push({ d, k, s });
+  save();
+  input.value = s || ''; input.closest('.wt-val').classList.toggle('set', !!s);
+}
+function holdRow(d, k, canEdit) {
+  const ex = EXERCISES[k]; if (!ex.hold) return '';
+  const own = holdOn(d, k), prev = lastHold(d, k);
+  const note = prev ? `Last time ${prev.s} sec · ${shortDate(prev.d)}` : 'Type in your longest hold';
+  if (!canEdit) return `<div class="wt"><span class="wt-note">${esc(prev ? note : 'No time logged yet')}</span></div>`;
+  return `<div class="wt"><label class="wt-val${own ? ' set' : ''}">Longest hold <input type="number" inputmode="numeric" min="1" max="3600" step="1" placeholder="—" value="${own ? own.s : ''}" data-act="holdset" data-d="${d}" data-k="${k}" aria-label="Longest hold in seconds: ${esc(ex.name)}"><span>sec</span></label>
+    <span class="wt-note">${esc(note)}</span></div>`;
+}
 function toggleEx(d, k) {
   const ses = sessionOn(d), items = exItems(ses);
   if (isDone(d)) { // unticking one item of a finished workout: keep the others ticked
@@ -267,7 +291,7 @@ function sessionCard(dayStart, label) {
         const ex = EXERCISES[k];
         const tick = canMark ? `<button class="excheck${exChecked(dayStart, k) ? ' on' : ''}" data-act="excheck" data-d="${dayStart}" data-k="${k}" aria-pressed="${exChecked(dayStart, k)}" aria-label="Done: ${esc(ex.name)}">✓</button>` : '';
         return `<div class="ex-item"><details class="ex"><summary>${tick}<span class="ex-name">${esc(ex.name)}<small>▶ Watch how</small></span><b>${esc(setsReps(ex, ph))}</b><i class="chev" aria-hidden="true">›</i></summary>
-          ${figSvg(k)}<p class="cue">${esc((FIGS[k] || {}).cue || '')}</p><p>${esc(ex.how)}</p>${ex.url ? `<a href="${esc(ex.url)}" target="_blank" rel="noopener">Photos and step-by-step guide (American Council on Exercise) ↗</a>` : ''}</details>${weightRow(dayStart, k, canMark)}</div>`;
+          ${figSvg(k)}<p class="cue">${esc((FIGS[k] || {}).cue || '')}</p><p>${esc(ex.how)}</p>${ex.url ? `<a href="${esc(ex.url)}" target="_blank" rel="noopener">Photos and step-by-step guide (American Council on Exercise) ↗</a>` : ''}</details>${weightRow(dayStart, k, canMark)}${holdRow(dayStart, k, canMark)}</div>`;
       }).join('') + `</div>` + (canMark
       ? `<div class="ex-fin"><button class="excheck${exChecked(dayStart, 'finisher') ? ' on' : ''}" data-act="excheck" data-d="${dayStart}" data-k="finisher" aria-pressed="${exChecked(dayStart, 'finisher')}" aria-label="Done: cardio finisher">✓</button><span>Finish with ${ses.cardio} minutes of moderate cardio</span></div>
         <p class="small">Tick each one as you finish it. Every tick adds abs to today's bear. Weights start at what you used last time, so only change them when you go up or down.</p>`
@@ -696,6 +720,7 @@ document.addEventListener('toggle', (e) => { if (e.target.matches && e.target.ma
 document.addEventListener('change', (e) => {
   if (e.target.dataset.act === 'restore' && e.target.files[0]) restore(e.target.files[0]);
   if (e.target.dataset.act === 'wtset') setWeight(Number(e.target.dataset.d), e.target.dataset.k, parseFloat(e.target.value));
+  if (e.target.dataset.act === 'holdset') setHold(e.target);
   if (e.target.dataset.act === 'a1c') {
     const v = parseFloat(e.target.value);
     S.a1c = Number.isFinite(v) && v >= 4 && v <= 14 ? Math.round(v * 10) / 10 : null; save(); render();
